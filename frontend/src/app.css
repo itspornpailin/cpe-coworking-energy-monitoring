@@ -302,11 +302,50 @@ input[type="checkbox"] {
   filter: brightness(0.93) saturate(0.9);
 }
 
+.plan-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 10px;
+}
+
 .plan-layers {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 10px;
+}
+
+/* Admin only. Outlined in the accent colour so it reads as an action; filled while moving is on. */
+.plan-move-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 10.5rem;
+  min-height: 34px;
+  margin-left: auto;
+  padding: 6px 14px;
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.plan-move-toggle:hover { background: var(--accent-soft); }
+
+.plan-move-toggle[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.plan-move-toggle[aria-pressed="true"]:hover { background: var(--accent-hover); }
+
+@media (max-width: 640px) {
+  .plan-toolbar .plan-layers { flex: 1 1 100%; }
+  .plan-move-toggle { width: 100%; margin-left: 0; }
 }
 
 .plan-heat-image {

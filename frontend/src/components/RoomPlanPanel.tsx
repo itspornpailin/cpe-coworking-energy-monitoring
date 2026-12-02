@@ -85,6 +85,9 @@ interface RoomPlanPanelProps {
   nodes: EnvironmentNode[];
   editing?: PlanEditing;
 
+  // Admin only: shows the "Move sensors" button above the map. `editing` is set while it is on.
+  onEditModeChange?: (on: boolean) => void;
+
   // Admin only: click a sensor to pick its zone in a popup beside it.
   zonePicker?: {
     onAssign: (
@@ -156,7 +159,13 @@ const COPY = {
       `Zone for ${name}`,
 
     pickHint:
-      "Click a sensor to change its zone",
+      "Click a sensor to change its zone, or press “Move sensors” to drag sensors to a new place.",
+
+    moveOn: "Move sensors",
+    moveOff: "Done moving",
+
+    moveHint:
+      "Drag a sensor to move it, or select it and use the arrow keys. Press “Done moving” when finished.",
 
     chooseZone:
       "Move to zone",
@@ -217,7 +226,13 @@ const COPY = {
       `โซนของ ${name}`,
 
     pickHint:
-      "คลิกเซนเซอร์เพื่อเปลี่ยนโซน",
+      "คลิกเซนเซอร์เพื่อเปลี่ยนโซน หรือกด “ย้ายเซนเซอร์” เพื่อลากเซนเซอร์ไปวางที่ใหม่",
+
+    moveOn: "ย้ายเซนเซอร์",
+    moveOff: "เสร็จสิ้น",
+
+    moveHint:
+      "ลากเซนเซอร์เพื่อย้าย หรือเลือกแล้วใช้ปุ่มลูกศร กด “เสร็จสิ้น” เมื่อย้ายเสร็จ",
 
     chooseZone:
       "ย้ายไปโซน",
@@ -254,6 +269,7 @@ export function RoomPlanPanel({
   zones,
   nodes,
   editing,
+  onEditModeChange,
   zonePicker,
 }: RoomPlanPanelProps) {
   const copy =
@@ -728,39 +744,79 @@ export function RoomPlanPanel({
       aria-label={copy.alt}
     >
       <figure className="room-plan-figure">
-        <div
-          className="plan-layers"
-          role="group"
-          aria-label={copy.layers}
-        >
-          {(
-            [
-              "lux",
-              "temperature",
-            ] as const
-          ).map((name) => (
+        <div className="plan-toolbar">
+          <div
+            className="plan-layers"
+            role="group"
+            aria-label={copy.layers}
+          >
+            {(
+              [
+                "lux",
+                "temperature",
+              ] as const
+            ).map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={
+                  layer === name
+                }
+                onClick={() =>
+                  setLayer(name)
+                }
+              >
+                {
+                  copy.layerNames[
+                    name
+                  ]
+                }
+              </button>
+            ))}
+          </div>
+
+          {onEditModeChange && (
             <button
-              key={name}
               type="button"
+              className="plan-move-toggle"
               aria-pressed={
-                layer === name
+                editing !== undefined
               }
               onClick={() =>
-                setLayer(name)
+                onEditModeChange(
+                  editing === undefined,
+                )
               }
             >
-              {
-                copy.layerNames[
-                  name
-                ]
-              }
+              <svg
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <path
+                  d="M8 1v14M1 8h14M8 1 6 3M8 1l2 2M8 15l-2-2M8 15l2-2M1 8l2-2M1 8l2 2M15 8l-2-2M15 8l-2 2"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+
+              {editing
+                ? copy.moveOff
+                : copy.moveOn}
             </button>
-          ))}
+          )}
         </div>
 
-        {picking && (
+        {(picking || editing) && (
           <p className="plan-hint">
-            {copy.pickHint}
+            {editing
+              ? copy.moveHint
+              : copy.pickHint}
           </p>
         )}
 

@@ -585,6 +585,11 @@ function App() {
             nodes={
               environmentNodes
             }
+            onEditModeChange={
+              isAdmin
+                ? setEditMode
+                : undefined
+            }
             zonePicker={
               isAdmin
                 ? {
