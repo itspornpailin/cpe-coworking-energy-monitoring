@@ -314,6 +314,12 @@ input[type="checkbox"] {
   pointer-events: none;
 }
 
+/* Second copy of the plan drawn over the heat map so lights and air conditioners stay visible. */
+.plan-devices-image {
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
 .plan-node { outline: none; }
 
 /* Filled with the zone's colour; the white ring keeps it visible on dark and yellow. */

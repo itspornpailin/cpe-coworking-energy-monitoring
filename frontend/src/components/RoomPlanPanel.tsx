@@ -100,8 +100,11 @@ type PlacedNode =
     y: number;
   };
 
-const ROOM_PLAN_URL =
-  `${import.meta.env.BASE_URL}roomplan/cpe-coworking.svg`;
+// Brightness shows where the lights are, Temperature where the air conditioners are.
+const ROOM_PLAN_URLS = {
+  lux: `${import.meta.env.BASE_URL}roomplan/cpe-coworkingLights.svg`,
+  temperature: `${import.meta.env.BASE_URL}roomplan/cpe-coworkingAC.svg`,
+};
 
 const COPY = {
   en: {
@@ -821,7 +824,7 @@ export function RoomPlanPanel({
 
               <image
                 className="room-plan-image"
-                href={ROOM_PLAN_URL}
+                href={ROOM_PLAN_URLS[layer]}
                 width={PLAN_WIDTH}
                 height={PLAN_HEIGHT}
                 onError={() => {
@@ -837,6 +840,15 @@ export function RoomPlanPanel({
                   height={PLAN_HEIGHT}
                   preserveAspectRatio="none"
                   clipPath="url(#room-floor)"
+                />
+              )}
+
+              {heatUrl && (
+                <image
+                  className="room-plan-image plan-devices-image"
+                  href={ROOM_PLAN_URLS[layer]}
+                  width={PLAN_WIDTH}
+                  height={PLAN_HEIGHT}
                 />
               )}
 
