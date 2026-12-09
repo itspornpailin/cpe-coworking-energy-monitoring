@@ -81,15 +81,19 @@ Estimate: `kWh = BTU/h ÷ (SEER × (1 − M)^age) × ON hours ÷ 1000`, where `M
 
 ## Real hardware
 
-Set `MQTT_ENABLED=true`, `MOCK_SENSORS=false` and `MQTT_BROKER_URL`. Nodes publish JSON:
+Set `MQTT_ENABLED=true`, `MOCK_SENSORS=false`, `MQTT_BROKER_URL=tcp://broker.hivemq.com:1883` and `MQTT_AC_TOPIC=greenoffice/sensor/vibration/+`. Nodes publish JSON:
 
 | Topic | Fields |
 |---|---|
-| `greenoffice/sensor/env/<node>` | `node_id`, `temperature_c`, `light_lux` |
-| `greenoffice/sensor/ac/<node>` | `node_id`, `is_running` (needed for ON time), `vibration_raw` |
+| `greenoffice/sensor/env/desk_01` to `desk_07` | `temperature_c`, `light_lux` |
+| `greenoffice/sensor/vibration/ac1` to `ac7` | `vibration` (`1` running, `0` off) |
 | `greenoffice/sensor/door/<node>` | `node_id` (`door_left` or `door_right`), `direction` (`IN` or `OUT`) |
 
+The last topic segment is the sensor's name on the dashboard. Names other than `desk_NN` and `acN` are ignored. `node_id` (the board's MAC) and `humidity_percent` are not stored.
+
 `timestamp` (like `2026-11-28T13:00:00+07:00`) is optional. The door count is saved but not shown yet.
+
+The public broker has no password: anyone who knows a topic can read it or send fake values.
 
 ## If something breaks
 
