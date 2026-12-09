@@ -70,7 +70,7 @@ select:disabled {
 .digital-twin-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
-  align-items: start;
+  align-items: stretch; /* the zone box takes the map box's height */
   gap: 16px;
 }
 
@@ -628,7 +628,7 @@ input[type="checkbox"] {
 }
 
 .room-map-meta-simple {
-  margin-top: 6px;
+  margin: 6px 0 0;
   color: var(--muted);
   font-size: 0.75rem;
   text-align: right;
@@ -677,12 +677,32 @@ input[type="checkbox"] {
 }
 
 /*
- * One box holds the title and every zone card. It has no fixed height, so it
- * grows when more zones are added.
+ * One box holds the title and every zone card. Beside the map it is as tall as the
+ * map box and the zone cards scroll inside it. When the page is one column it grows
+ * with the number of zones instead.
  */
 .environment-sidebar {
   align-content: start;
   padding: 14px;
+}
+
+@media (min-width: 961px) {
+  .environment-sidebar {
+    /* contain: size makes the box ignore its own content when the row height is
+       worked out, so only the map box sets it */
+    contain: size;
+    overflow: hidden;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .environment-zone-list {
+    align-content: start;
+    min-height: 0;
+    /* room so the zone cards' focus rings are not cut off */
+    margin: -3px;
+    padding: 3px;
+    overflow-y: auto;
+  }
 }
 
 .environment-sidebar-header { padding: 2px 2px 0; }
@@ -1112,6 +1132,7 @@ input[type="checkbox"] {
 }
 
 .awareness-grid {
+  align-items: start; /* a collapsed box shrinks even when its neighbour is open */
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 12px;
@@ -1151,3 +1172,125 @@ input[type="checkbox"] {
 }
 
 .awareness-link:hover { background: var(--accent-hover); }
+
+/* ---------- Collapsible panels ---------- */
+.panel-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.collapse-toggle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.collapse-toggle:hover { background: var(--accent-soft); }
+
+.collapse-toggle svg { transition: transform 0.15s; }
+
+.collapse-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .collapse-toggle svg { transition: none; }
+}
+
+.collapsible-body {
+  display: grid;
+  gap: 12px;
+}
+
+.awareness-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* display above would otherwise beat the hidden attribute */
+.collapsible-body > .sensor-editor-toggle { justify-self: start; }
+
+.collapsible-body[hidden],
+.awareness-body[hidden] { display: none; }
+
+/* ---------- Editable names (pencil) ---------- */
+.editable-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.editable-name-text { min-width: 0; }
+
+.pencil-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+}
+
+.pencil-button:hover { background: var(--accent-soft); }
+
+.editable-name-input { width: min(16rem, 100%); }
+
+.editable-name-error {
+  color: var(--danger-text);
+  font-size: 0.8rem;
+}
+
+/* The zone name on the map ignores the pointer; only its pencil and input take it. */
+.plan-zone-name .pencil-button,
+.plan-zone-name .editable-name-input { pointer-events: auto; }
+
+.plan-zone-name .pencil-button:hover { background: rgb(255 255 255 / 25%); }
+
+/*
+ * While editing, the input sits inside the pill. Nested curves look right when the
+ * inner radius is the outer radius minus the gap between them. The pill is fully
+ * round, so the input is fully round too, with the same gap on every side.
+ */
+.plan-zone-name:has(.editable-name-input) { padding: 3px; }
+
+.plan-zone-name .editable-name-input {
+  width: 9rem;
+  min-height: 28px;
+  padding: 2px 14px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--text);
+}
+
+.plan-zone-name .editable-name-error {
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--danger-bg);
+}
+
+.sensor-name-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+}
+
+.sensor-id {
+  color: var(--muted);
+  font-size: 0.75rem;
+}

@@ -1,5 +1,7 @@
 import type { Language } from "../i18n/translations";
 import { DEFAULT_MIN_LUX } from "../lib/luxMeter";
+import { useCollapsed } from "../lib/useCollapsed";
+import { CollapseToggle } from "./CollapseToggle";
 
 const GREEN_OFFICE_URL = "https://www.dcce.go.th/1687/";
 
@@ -65,12 +67,70 @@ const COPY = {
   },
 } as const;
 
+interface AwarenessCardData {
+  id: string;
+  title: string;
+  body: string;
+  points: readonly string[];
+  source: string;
+  link: string;
+  href: string;
+}
+
+function AwarenessCard({
+  card,
+  language,
+  newTab,
+}: {
+  card: AwarenessCardData;
+  language: Language;
+  newTab: string;
+}) {
+  const [collapsed, toggle] = useCollapsed(`awareness-${card.id}`);
+  const bodyId = `awareness-body-${card.id}`;
+
+  return (
+    <article className="awareness-card">
+      <div className="panel-heading">
+        <h2>{card.title}</h2>
+
+        <CollapseToggle
+          language={language}
+          title={card.title}
+          collapsed={collapsed}
+          onToggle={toggle}
+          controls={bodyId}
+        />
+      </div>
+
+      <div id={bodyId} className="awareness-body" hidden={collapsed}>
+        <p>{card.body}</p>
+        <ul>
+          {card.points.map((point) => (
+            <li key={point}>{point}</li>
+          ))}
+        </ul>
+        {card.source && <p className="awareness-note">{card.source}</p>}
+        <a
+          className="awareness-link"
+          href={card.href}
+          target="_blank"
+          rel="noreferrer"
+          title={newTab}
+        >
+          {card.link} ↗
+        </a>
+      </div>
+    </article>
+  );
+}
+
 export function AwarenessSection({ language }: { language: Language }) {
   const copy = COPY[language];
 
-  const cards = [
-    { ...copy.lux, href: TIEA_GUIDE_URL },
-    { ...copy.green, href: GREEN_OFFICE_URL },
+  const cards: AwarenessCardData[] = [
+    { id: "lux", ...copy.lux, href: TIEA_GUIDE_URL },
+    { id: "green", ...copy.green, href: GREEN_OFFICE_URL },
   ];
 
   return (
@@ -78,25 +138,12 @@ export function AwarenessSection({ language }: { language: Language }) {
     <section id="awareness" className="awareness" aria-label={copy.title}>
       <div className="awareness-grid">
         {cards.map((card) => (
-          <article className="awareness-card" key={card.href}>
-            <h2>{card.title}</h2>
-            <p>{card.body}</p>
-            <ul>
-              {card.points.map((point) => (
-                <li key={point}>{point}</li>
-              ))}
-            </ul>
-            {card.source && <p className="awareness-note">{card.source}</p>}
-            <a
-              className="awareness-link"
-              href={card.href}
-              target="_blank"
-              rel="noreferrer"
-              title={copy.newTab}
-            >
-              {card.link} ↗
-            </a>
-          </article>
+          <AwarenessCard
+            key={card.id}
+            card={card}
+            language={language}
+            newTab={copy.newTab}
+          />
         ))}
       </div>
     </section>

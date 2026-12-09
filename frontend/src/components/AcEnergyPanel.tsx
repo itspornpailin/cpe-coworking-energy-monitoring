@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -26,11 +27,21 @@ import type {
   EnvironmentNode,
 } from "../types/environment";
 
+import { useCollapsed } from "../lib/useCollapsed";
+import { CollapseToggle } from "./CollapseToggle";
+import { EditableName } from "./EditableName";
+
 interface AcEnergyPanelProps {
   language: Language;
 
   // Environment sensors, for the room temperature shown beside the estimate.
   nodes: EnvironmentNode[];
+
+  // The signed-in admin's own names, as { nodeId: name }.
+  labels: Record<string, string>;
+
+  // Saves this admin's own name only. The unit id from the MQTT topic stays.
+  onRenameNode: (nodeId: string, name: string) => Promise<void>;
 }
 
 const RANGES = [24, 168] as const;
@@ -75,6 +86,8 @@ const COPY = {
     loading: "Loading…",
     loadFailed: "The estimate could not be loaded.",
     saveFailed: "The rating was not saved.",
+    renameUnit: (name: string) => `Rename ${name}`,
+    nameFailed: "The name was not saved.",
   },
 
   th: {
@@ -114,6 +127,8 @@ const COPY = {
     loading: "กำลังโหลด…",
     loadFailed: "โหลดค่าประมาณไม่ได้",
     saveFailed: "บันทึกพิกัดไม่สำเร็จ",
+    renameUnit: (name: string) => `เปลี่ยนชื่อ ${name}`,
+    nameFailed: "บันทึกชื่อไม่สำเร็จ",
   },
 } as const;
 
@@ -142,11 +157,28 @@ function draftOf(unit: AcUnitEnergy): Draft {
 export function AcEnergyPanel({
   language,
   nodes,
+  labels,
+  onRenameNode,
 }: AcEnergyPanelProps) {
   const copy = COPY[language];
 
+  const [collapsed, toggleCollapsed] = useCollapsed("ac-energy");
+
   const [hours, setHours] = useState<(typeof RANGES)[number]>(24);
-  const [data, setData] = useState<AcEnergy | null>(null);
+  const [rawData, setData] = useState<AcEnergy | null>(null);
+
+  // This admin's own names replace the default ones.
+  const data = useMemo(
+    () =>
+      rawData && {
+        ...rawData,
+        units: rawData.units.map((unit) => ({
+          ...unit,
+          name: labels[unit.nodeId] ?? unit.name,
+        })),
+      },
+    [rawData, labels],
+  );
   const [loadFailed, setLoadFailed] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -231,20 +263,32 @@ export function AcEnergyPanel({
   return (
     <section className="room-card energy" aria-labelledby="energy-title">
       <div className="energy-header">
-        <h2 id="energy-title">{copy.title}</h2>
+        <div className="panel-heading">
+          <h2 id="energy-title">{copy.title}</h2>
 
-        <div className="energy-ranges" role="group">
-          {RANGES.map((range) => (
-            <button
-              key={range}
-              type="button"
-              aria-pressed={hours === range}
-              onClick={() => setHours(range)}
-            >
-              {copy.ranges[range]}
-            </button>
-          ))}
+          <CollapseToggle
+            language={language}
+            title={copy.title}
+            collapsed={collapsed}
+            onToggle={toggleCollapsed}
+            controls="energy-body"
+          />
         </div>
+
+      </div>
+
+      <div id="energy-body" className="collapsible-body" hidden={collapsed}>
+      <div className="energy-ranges" role="group">
+        {RANGES.map((range) => (
+          <button
+            key={range}
+            type="button"
+            aria-pressed={hours === range}
+            onClick={() => setHours(range)}
+          >
+            {copy.ranges[range]}
+          </button>
+        ))}
       </div>
 
       <p className="energy-note">{copy.note}</p>
@@ -290,7 +334,17 @@ export function AcEnergyPanel({
                 {data.units.map((unit) => (
                   <tr key={unit.nodeId}>
                     <th scope="row">
-                      {unit.name}
+                      <EditableName
+                        value={unit.name}
+                        label={copy.renameUnit(unit.name)}
+                        failed={copy.nameFailed}
+                        allowBlank
+                        onSave={(name) => onRenameNode(unit.nodeId, name)}
+                      />
+
+                      {unit.name !== unit.nodeId && (
+                        <span className="energy-note">{unit.nodeId}</span>
+                      )}
 
                       {unit.brand !== "" && (
                         <span className="energy-note">{unit.brand}</span>
@@ -441,6 +495,7 @@ export function AcEnergyPanel({
           </div>
         </form>
       )}
+      </div>
     </section>
   );
 }
