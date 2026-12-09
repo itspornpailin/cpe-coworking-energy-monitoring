@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"math/rand/v2"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -33,9 +35,15 @@ type doorPayload struct {
 	Timestamp *time.Time `json:"timestamp"`
 }
 
-type envPayload struct {
-	NodeID string `json:"node_id"`
+// Node names from the hardware team's mapping sheet. The last topic segment names
+// the place; the payload's node_id is the board's MAC, which changes when a board
+// is swapped. Anything else on the public broker is ignored.
+var (
+	envNodeName = regexp.MustCompile(`^desk_\d{2}$`)
+	acNodeName  = regexp.MustCompile(`^ac\d{1,2}$`)
+)
 
+type envPayload struct {
 	TemperatureC *float64 `json:"temperature_c"`
 	LightLux     *float64 `json:"light_lux"`
 
@@ -48,10 +56,8 @@ type envPayload struct {
 }
 
 type acPayload struct {
-	NodeID string `json:"node_id"`
-
-	VibrationRaw *int  `json:"vibration_raw"`
-	IsRunning    *bool `json:"is_running"`
+	// Digital vibration sensor: 1 means the air conditioner is running.
+	Vibration *int `json:"vibration"`
 
 	Timestamp *time.Time `json:"timestamp"`
 }
@@ -83,7 +89,7 @@ func StartFromEnv(
 
 		acTopic: envOr(
 			"MQTT_AC_TOPIC",
-			"greenoffice/sensor/ac/+",
+			"greenoffice/sensor/vibration/+",
 		),
 
 		doorTopic: envOr(
@@ -100,9 +106,11 @@ func StartFromEnv(
 	options := mqtt.NewClientOptions().
 		AddBroker(brokerURL).
 		SetClientID(
-			envOr(
-				"MQTT_CLIENT_ID",
-				"cpe-web-backend",
+			uniqueClientID(
+				envOr(
+					"MQTT_CLIENT_ID",
+					"cpe-web-backend",
+				),
 			),
 		).
 		SetAutoReconnect(true).
@@ -240,16 +248,11 @@ func (s *Subscriber) handleEnvironment(
 		return
 	}
 
-	payload.NodeID =
-		strings.TrimSpace(
-			payload.NodeID,
-		)
+	nodeID := topicSuffix(message.Topic())
 
-	if payload.NodeID == "" {
-		payload.NodeID =
-			topicSuffix(
-				message.Topic(),
-			)
+	if !envNodeName.MatchString(nodeID) {
+		log.Printf("ignored environment message on %s", message.Topic())
+		return
 	}
 
 	if payload.TemperatureC != nil &&
@@ -259,7 +262,7 @@ func (s *Subscriber) handleEnvironment(
 
 		log.Printf(
 			"invalid temperature from %s",
-			payload.NodeID,
+			nodeID,
 		)
 
 		return
@@ -271,7 +274,7 @@ func (s *Subscriber) handleEnvironment(
 
 		log.Printf(
 			"invalid Lux from %s",
-			payload.NodeID,
+			nodeID,
 		)
 
 		return
@@ -279,7 +282,7 @@ func (s *Subscriber) handleEnvironment(
 
 	if err := s.store.UpdateEnvironment(
 		ctx,
-		payload.NodeID,
+		nodeID,
 		payload.TemperatureC,
 		payload.LightLux,
 		chooseTimestamp(
@@ -319,25 +322,26 @@ func (s *Subscriber) handleAC(
 		return
 	}
 
-	payload.NodeID =
-		canonicalACNodeID(
-			payload.NodeID,
-		)
+	nodeID := topicSuffix(message.Topic())
 
-	if payload.NodeID == "" {
-		payload.NodeID =
-			canonicalACNodeID(
-				topicSuffix(
-					message.Topic(),
-				),
-			)
+	if !acNodeName.MatchString(nodeID) {
+		log.Printf("ignored AC message on %s", message.Topic())
+		return
 	}
+
+	if payload.Vibration == nil ||
+		(*payload.Vibration != 0 && *payload.Vibration != 1) {
+		log.Printf("invalid vibration from %s", nodeID)
+		return
+	}
+
+	running := *payload.Vibration == 1
 
 	if err := s.store.UpdateAC(
 		ctx,
-		payload.NodeID,
-		payload.VibrationRaw,
-		payload.IsRunning,
+		nodeID,
+		payload.Vibration,
+		&running,
 		chooseTimestamp(
 			payload.Timestamp,
 		),
@@ -419,45 +423,10 @@ func chooseTimestamp(
 	return value.UTC()
 }
 
-func canonicalACNodeID(
-	value string,
-) string {
-	value =
-		strings.ToLower(
-			strings.TrimSpace(
-				value,
-			),
-		)
-
-	if strings.HasPrefix(
-		value,
-		"ac_unit_",
-	) {
-		return value
-	}
-
-	if strings.HasPrefix(
-		value,
-		"unit_",
-	) {
-		return "ac_" + value
-	}
-
-	if strings.HasPrefix(
-		value,
-		"ac_",
-	) {
-		suffix :=
-			strings.TrimPrefix(
-				value,
-				"ac_",
-			)
-
-		return "ac_unit_" +
-			suffix
-	}
-
-	return value
+// uniqueClientID keeps a second API (or a stranger on a public broker) from
+// taking over this connection by using the same ID.
+func uniqueClientID(base string) string {
+	return fmt.Sprintf("%s-%06x", base, rand.Uint32()&0xffffff)
 }
 
 func topicSuffix(
