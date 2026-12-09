@@ -1,12 +1,15 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useState,
 } from "react";
 
 import {
   createZone,
   deleteZone,
+  getNodeLabels,
+  renameNode,
   renameZone,
   setNodePosition,
   setNodeZone,
@@ -185,6 +188,68 @@ function App() {
     useState<string | null>(
       null,
     );
+
+  // The signed-in admin's own sensor names. They are kept with the admin's id, so
+  // another admin's names are never shown, even for a moment after a switch.
+  const [
+    labelState,
+    setLabelState,
+  ] =
+    useState<{
+      userId: number;
+      names: Record<string, string>;
+    } | null>(null);
+
+  const adminId =
+    auth.role === "admin"
+      ? auth.user?.id
+      : undefined;
+
+  const ownNames = useMemo(
+    () =>
+      adminId !== undefined &&
+      labelState?.userId === adminId
+        ? labelState.names
+        : {},
+    [adminId, labelState],
+  );
+
+  useEffect(() => {
+    if (adminId === undefined) {
+      return;
+    }
+
+    let cancelled = false;
+
+    getNodeLabels()
+      .then((names) => {
+        if (!cancelled) {
+          setLabelState({
+            userId: adminId,
+            names,
+          });
+        }
+      })
+      .catch(() => {
+        // Names stay as they are; the sensors keep their default names.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [adminId]);
+
+  // Environment nodes with this admin's own names applied.
+  const namedNodes = useMemo(
+    () =>
+      environmentNodes.map((node) => ({
+        ...node,
+        name:
+          ownNames[node.nodeId] ??
+          node.name,
+      })),
+    [environmentNodes, ownNames],
+  );
 
   useEffect(() => {
     document.documentElement.dataset.theme =
@@ -509,6 +574,24 @@ function App() {
     }
   }
 
+  async function handleRenameNode(
+    nodeId: string,
+    name: string,
+  ) {
+    await renameNode(
+      nodeId,
+      name,
+    );
+
+    if (adminId !== undefined) {
+      setLabelState({
+        userId: adminId,
+        names:
+          await getNodeLabels(),
+      });
+    }
+  }
+
   async function handleDeleteZone(
     areaId: number,
   ) {
@@ -583,7 +666,7 @@ function App() {
               environmentZones
             }
             nodes={
-              environmentNodes
+              namedNodes
             }
             onEditModeChange={
               isAdmin
@@ -596,6 +679,11 @@ function App() {
                     onAssign:
                       handleSetNodeZone,
                   }
+                : undefined
+            }
+            onRenameZone={
+              isAdmin
+                ? handleRenameZone
                 : undefined
             }
             editing={
@@ -646,7 +734,11 @@ function App() {
           <AcEnergyPanel
             language={language}
             nodes={
-              environmentNodes
+              namedNodes
+            }
+            labels={ownNames}
+            onRenameNode={
+              handleRenameNode
             }
           />
         )}
@@ -655,7 +747,7 @@ function App() {
           <SensorEditor
             language={language}
             nodes={
-              environmentNodes
+              namedNodes
             }
             zones={
               environmentZones
@@ -681,6 +773,9 @@ function App() {
             }
             onRenameZone={
               handleRenameZone
+            }
+            onRenameNode={
+              handleRenameNode
             }
             onDeleteZone={
               handleDeleteZone

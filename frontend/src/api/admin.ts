@@ -1,5 +1,6 @@
 import {
   apiDelete,
+  apiGet,
   apiPatch,
   apiPost,
   apiPut,
@@ -26,6 +27,23 @@ export function setNodePosition(
   return apiPut(
     `/admin/nodes/${encodeURIComponent(nodeId)}/position`,
     position ?? { x: null, y: null },
+  );
+}
+
+// The signed-in admin's own names for sensors, as { nodeId: name }.
+export function getNodeLabels(): Promise<Record<string, string>> {
+  return apiGet("/admin/node-labels");
+}
+
+// Saves this admin's own display name. Other admins are not affected, and the
+// node id from the MQTT topic stays the same. An empty name removes the label.
+export function renameNode(
+  nodeId: string,
+  name: string,
+): Promise<{ nodeId: string; name: string | null }> {
+  return apiPatch(
+    `/admin/nodes/${encodeURIComponent(nodeId)}`,
+    { name },
   );
 }
 

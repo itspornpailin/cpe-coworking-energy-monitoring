@@ -15,6 +15,10 @@ import type {
   EnvironmentZone,
 } from "../types/environment";
 
+import { useCollapsed } from "../lib/useCollapsed";
+import { CollapseToggle } from "./CollapseToggle";
+import { EditableName } from "./EditableName";
+
 interface SensorEditorProps {
   language: Language;
 
@@ -38,6 +42,12 @@ interface SensorEditorProps {
 
   onRenameZone: (
     areaId: number,
+    name: string,
+  ) => Promise<void>;
+
+  // Changes the display name only. The sensor id from the MQTT topic stays.
+  onRenameNode: (
+    nodeId: string,
     name: string,
   ) => Promise<void>;
 
@@ -80,6 +90,8 @@ const COPY = {
 
     renameZone: (name: string) => `Rename ${name}`,
 
+    renameSensor: (name: string) => `Rename sensor ${name}`,
+
     failed: "Something went wrong. Please try again.",
   },
 
@@ -118,6 +130,8 @@ const COPY = {
 
     renameZone: (name: string) => `เปลี่ยนชื่อ ${name}`,
 
+    renameSensor: (name: string) => `เปลี่ยนชื่อเซนเซอร์ ${name}`,
+
     failed: "เกิดข้อผิดพลาด กรุณาลองอีกครั้ง",
   },
 } as const;
@@ -134,10 +148,14 @@ export function SensorEditor({
   onRemoveFromPlan,
   onCreateZone,
   onRenameZone,
+  onRenameNode,
   onDeleteZone,
 }: SensorEditorProps) {
   const copy =
     COPY[language];
+
+  const [collapsed, toggleCollapsed] =
+    useCollapsed("sensor-editor");
 
   const [
     error,
@@ -205,23 +223,39 @@ export function SensorEditor({
       aria-label={copy.title}
     >
       <div className="sensor-editor-header">
-        <h2>{copy.title}</h2>
+        <div className="panel-heading">
+          <h2>{copy.title}</h2>
 
-        <button
-          type="button"
-          className="sensor-editor-toggle"
-          aria-pressed={editMode}
-          onClick={() =>
-            onEditModeChange(
-              !editMode,
-            )
-          }
-        >
-          {editMode
-            ? copy.editOff
-            : copy.editOn}
-        </button>
+          <CollapseToggle
+            language={language}
+            title={copy.title}
+            collapsed={collapsed}
+            onToggle={toggleCollapsed}
+            controls="sensor-editor-body"
+          />
+        </div>
+
       </div>
+
+      <div
+        id="sensor-editor-body"
+        className="collapsible-body"
+        hidden={collapsed}
+      >
+      <button
+        type="button"
+        className="sensor-editor-toggle"
+        aria-pressed={editMode}
+        onClick={() =>
+          onEditModeChange(
+            !editMode,
+          )
+        }
+      >
+        {editMode
+          ? copy.editOff
+          : copy.editOn}
+      </button>
 
       <p className="sensor-editor-note">
         {copy.intro}
@@ -272,17 +306,41 @@ export function SensorEditor({
                     : "sensor-row"
                 }
               >
-                <button
-                  type="button"
-                  className="sensor-name"
-                  onClick={() =>
-                    onSelectNode(
-                      node.nodeId,
-                    )
-                  }
-                >
-                  {node.name}
-                </button>
+                <div className="sensor-name-cell">
+                  <EditableName
+                    value={node.name}
+                    label={copy.renameSensor(
+                      node.name,
+                    )}
+                    failed={copy.failed}
+                    allowBlank
+                    onSave={(name) =>
+                      onRenameNode(
+                        node.nodeId,
+                        name,
+                      )
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="sensor-name"
+                      onClick={() =>
+                        onSelectNode(
+                          node.nodeId,
+                        )
+                      }
+                    >
+                      {node.name}
+                    </button>
+                  </EditableName>
+
+                  {node.name !==
+                    node.nodeId && (
+                    <small className="sensor-id">
+                      {node.nodeId}
+                    </small>
+                  )}
+                </div>
 
                 <select
                   value={
@@ -446,6 +504,7 @@ export function SensorEditor({
           {copy.addZone}
         </button>
       </form>
+      </div>
     </section>
   );
 }

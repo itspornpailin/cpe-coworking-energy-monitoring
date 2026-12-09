@@ -52,6 +52,8 @@ import {
 
 import { DEFAULT_MIN_LUX } from "../lib/luxMeter";
 
+import { EditableName } from "./EditableName";
+
 // What the map shows: a smooth brightness or temperature field. Zone borders are
 // drawn on both.
 type Layer =
@@ -87,6 +89,12 @@ interface RoomPlanPanelProps {
 
   // Admin only: shows the "Move sensors" button above the map. `editing` is set while it is on.
   onEditModeChange?: (on: boolean) => void;
+
+  // Admin only: a pencil beside each zone name on the map renames the zone.
+  onRenameZone?: (
+    areaId: number,
+    name: string,
+  ) => Promise<void>;
 
   // Admin only: click a sensor to pick its zone in a popup beside it.
   zonePicker?: {
@@ -125,6 +133,12 @@ const COPY = {
 
     noZone:
       "No zone",
+
+    renameZone: (name: string) =>
+      `Rename zone ${name}`,
+
+    renameFailed:
+      "The name was not saved.",
 
     zone:
       "Zone",
@@ -192,6 +206,12 @@ const COPY = {
 
     noZone:
       "ไม่มีโซน",
+
+    renameZone: (name: string) =>
+      `เปลี่ยนชื่อโซน ${name}`,
+
+    renameFailed:
+      "บันทึกชื่อไม่สำเร็จ",
 
     zone:
       "โซน",
@@ -270,6 +290,7 @@ export function RoomPlanPanel({
   nodes,
   editing,
   onEditModeChange,
+  onRenameZone,
   zonePicker,
 }: RoomPlanPanelProps) {
   const copy =
@@ -1102,7 +1123,11 @@ export function RoomPlanPanel({
                   <span
                     key={group}
                     className="plan-zone-name"
-                    aria-hidden="true"
+                    aria-hidden={
+                      info && onRenameZone
+                        ? undefined
+                        : "true"
+                    }
                     style={{
                       left: `${(x / PLAN_WIDTH) * 100}%`,
                       top: `${(y / PLAN_HEIGHT) * 100}%`,
@@ -1111,12 +1136,36 @@ export function RoomPlanPanel({
                         NO_ZONE_COLOR,
                     } as CSSProperties}
                   >
-                    {info
-                      ? zoneDisplayName(
+                    {info && onRenameZone ? (
+                      <EditableName
+                        value={info.zone.name}
+                        label={copy.renameZone(
+                          zoneDisplayName(
+                            info.zone,
+                            language,
+                          ),
+                        )}
+                        failed={copy.renameFailed}
+                        onSave={(name) =>
+                          onRenameZone(
+                            info.zone.areaId,
+                            name,
+                          )
+                        }
+                      >
+                        {zoneDisplayName(
                           info.zone,
                           language,
-                        )
-                      : copy.noZone}
+                        )}
+                      </EditableName>
+                    ) : info ? (
+                      zoneDisplayName(
+                        info.zone,
+                        language,
+                      )
+                    ) : (
+                      copy.noZone
+                    )}
                   </span>
                 );
               },
@@ -1220,6 +1269,13 @@ export function RoomPlanPanel({
           </div>
         )}
         </div>
+
+        {/* Right under the drawing, so it reads as a note about the drawing only. */}
+        <p className="room-map-meta-simple">
+          <span className="not-to-scale">
+            {copy.notToScale}
+          </span>
+        </p>
 
         <div className="plan-legend-wrap">
           <ul
@@ -1352,14 +1408,6 @@ export function RoomPlanPanel({
               )}`}
           </p>
         </div>
-
-        <figcaption
-          className="room-map-meta-simple"
-        >
-          <span className="not-to-scale">
-            {copy.notToScale}
-          </span>
-        </figcaption>
       </figure>
     </section>
   );
