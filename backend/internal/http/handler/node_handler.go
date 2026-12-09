@@ -5,12 +5,14 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	appmiddleware "github.com/itspornpailin/cpe-coworking-energy-monitoring/backend/internal/http/middleware"
 	"github.com/itspornpailin/cpe-coworking-energy-monitoring/backend/internal/telemetry"
 )
 
@@ -207,6 +209,104 @@ WHERE node_id = $1 AND node_type = 'environment';`,
 	}
 
 	writeLightingJSON(w, http.StatusOK, map[string]any{"nodeId": nodeID, "x": req.X, "y": req.Y})
+}
+
+// nodeLabel cleans a label typed by an admin. An empty result means "remove my label".
+func nodeLabel(name string) (string, bool) {
+	if strings.TrimSpace(name) == "" {
+		return "", true
+	}
+
+	return cleanZoneName(name)
+}
+
+// SetName saves the signed-in admin's own display name for a sensor or air conditioner.
+// Other admins keep their own names. The node id (from the MQTT topic) never changes.
+func (h *NodeHandler) SetName(w http.ResponseWriter, r *http.Request) {
+	admin, ok := appmiddleware.AdminFromContext(r)
+	if !ok {
+		writeLightingError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	var req zoneNameRequest
+	if !decodeAdminJSON(w, r, &req) {
+		return
+	}
+
+	nodeID := chi.URLParam(r, "nodeID")
+
+	name, ok := nodeLabel(req.Name)
+	if !ok {
+		writeLightingError(w, http.StatusBadRequest, "name must be 1-60 characters")
+		return
+	}
+
+	if name == "" {
+		if _, err := h.db.Exec(r.Context(),
+			`DELETE FROM admin_node_labels WHERE user_id = $1 AND node_id = $2`,
+			admin.ID, nodeID); err != nil {
+			writeLightingError(w, http.StatusInternalServerError, "unable to rename node")
+			return
+		}
+
+		writeLightingJSON(w, http.StatusOK, map[string]any{"nodeId": nodeID, "name": nil})
+		return
+	}
+
+	tag, err := h.db.Exec(r.Context(), `
+INSERT INTO admin_node_labels (user_id, node_id, name)
+SELECT $1, node_id, $3
+FROM sensor_nodes
+WHERE node_id = $2 AND node_type IN ('environment', 'ac')
+ON CONFLICT (user_id, node_id) DO UPDATE SET name = EXCLUDED.name, updated_at = NOW();`,
+		admin.ID, nodeID, name)
+	if err != nil {
+		writeLightingError(w, http.StatusInternalServerError, "unable to rename node")
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		writeLightingError(w, http.StatusNotFound, "node not found")
+		return
+	}
+
+	writeLightingJSON(w, http.StatusOK, map[string]any{"nodeId": nodeID, "name": name})
+}
+
+// Labels returns the signed-in admin's own names, as { nodeId: name }.
+func (h *NodeHandler) Labels(w http.ResponseWriter, r *http.Request) {
+	admin, ok := appmiddleware.AdminFromContext(r)
+	if !ok {
+		writeLightingError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+
+	rows, err := h.db.Query(r.Context(),
+		`SELECT node_id, name FROM admin_node_labels WHERE user_id = $1`, admin.ID)
+	if err != nil {
+		writeLightingError(w, http.StatusInternalServerError, "unable to load names")
+		return
+	}
+	defer rows.Close()
+
+	labels := map[string]string{}
+
+	for rows.Next() {
+		var nodeID, name string
+		if err := rows.Scan(&nodeID, &name); err != nil {
+			writeLightingError(w, http.StatusInternalServerError, "unable to read names")
+			return
+		}
+
+		labels[nodeID] = name
+	}
+
+	if err := rows.Err(); err != nil {
+		writeLightingError(w, http.StatusInternalServerError, "unable to read names")
+		return
+	}
+
+	writeLightingJSON(w, http.StatusOK, labels)
 }
 
 // decodeAdminJSON reads a small JSON body into dst and writes the error response itself.

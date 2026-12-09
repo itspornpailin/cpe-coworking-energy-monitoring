@@ -209,6 +209,16 @@ func NewRouter(
 						nodeHandler.SetZone,
 					)
 
+					admin.Get(
+						"/admin/node-labels",
+						nodeHandler.Labels,
+					)
+
+					admin.Patch(
+						"/admin/nodes/{nodeID}",
+						nodeHandler.SetName,
+					)
+
 					admin.Put(
 						"/admin/nodes/{nodeID}/position",
 						nodeHandler.SetPosition,

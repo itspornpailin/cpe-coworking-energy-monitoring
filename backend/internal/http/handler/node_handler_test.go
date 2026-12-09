@@ -31,6 +31,20 @@ func TestValidPosition(t *testing.T) {
 	}
 }
 
+func TestNodeLabel(t *testing.T) {
+	if name, ok := nodeLabel("  Window desk "); !ok || name != "Window desk" {
+		t.Errorf("trim failed: %q %v", name, ok)
+	}
+
+	if name, ok := nodeLabel("   "); !ok || name != "" {
+		t.Errorf("blank must mean remove the label: %q %v", name, ok)
+	}
+
+	if _, ok := nodeLabel(strings.Repeat("a", 61)); ok {
+		t.Error("61 characters must be rejected")
+	}
+}
+
 func TestCleanZoneName(t *testing.T) {
 	if name, ok := cleanZoneName("  Eating area "); !ok || name != "Eating area" {
 		t.Errorf("trim failed: %q %v", name, ok)
