@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"time"
@@ -18,6 +19,10 @@ type Config struct {
 
 	SessionTTL   time.Duration
 	CookieSecure bool
+
+	// TrustProxy is true only when a reverse proxy we control sits in front of the API and sets
+	// X-Forwarded-For. Otherwise any client could fake its address.
+	TrustProxy bool
 
 	// How often one node's reading is saved to the database (live values are always kept).
 	ReadingSaveInterval time.Duration
@@ -121,15 +126,67 @@ func Load() (
 			"development",
 		)
 
+	// A typo such as "prod" must not silently turn off the Secure cookie flag.
+	if appEnv != "development" &&
+		appEnv != "production" {
+
+		return Config{},
+			fmt.Errorf(
+				"APP_ENV must be development or production",
+			)
+	}
+
+	frontendOrigin :=
+		getEnv(
+			"FRONTEND_ORIGIN",
+			"http://localhost:5173",
+		)
+
+	if appEnv == "production" {
+		origin, err :=
+			url.Parse(
+				os.Getenv(
+					"FRONTEND_ORIGIN",
+				),
+			)
+
+		if err != nil ||
+			origin.Scheme != "https" ||
+			origin.Host == "" ||
+			(origin.Path != "" &&
+				origin.Path != "/") {
+
+			return Config{},
+				fmt.Errorf(
+					"FRONTEND_ORIGIN must be the https address of the dashboard when APP_ENV=production",
+				)
+		}
+	}
+
+	trustProxy, err :=
+		strconv.ParseBool(
+			getEnv(
+				"TRUST_PROXY",
+				"false",
+			),
+		)
+
+	if err != nil {
+		return Config{},
+			fmt.Errorf(
+				"invalid TRUST_PROXY: %w",
+				err,
+			)
+	}
+
 	return Config{
 		AppEnv: appEnv,
 
 		ServerPort: port,
 
-		FrontendOrigin: getEnv(
-			"FRONTEND_ORIGIN",
-			"http://localhost:5173",
-		),
+		FrontendOrigin: frontendOrigin,
+
+		TrustProxy: trustProxy,
 
 		DatabaseURL: databaseURL,
 
