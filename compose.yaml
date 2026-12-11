@@ -1,0 +1,51 @@
+# Dashboard, API and database. Settings come from .env next to this file
+# (copy .env.deploy.example). See DEPLOY.md.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cpe_coworking
+      POSTGRES_USER: cpe
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cpe -d cpe_coworking"]
+      interval: 5s
+      retries: 12
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # Lets MQTT_BROKER_URL reach a broker on this same machine as host.docker.internal.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:?set FRONTEND_ORIGIN in .env}
+      # nginx in the web container overwrites X-Forwarded-For, so the API may trust it.
+      TRUST_PROXY: "true"
+      DATABASE_URL: postgres://cpe:${POSTGRES_PASSWORD}@db:5432/cpe_coworking?sslmode=disable
+      MQTT_ENABLED: ${MQTT_ENABLED:-true}
+      MQTT_BROKER_URL: ${MQTT_BROKER_URL:-}
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      MQTT_ENV_TOPIC: ${MQTT_ENV_TOPIC:-}
+      MQTT_AC_TOPIC: ${MQTT_AC_TOPIC:-}
+      MQTT_DOOR_TOPIC: ${MQTT_DOOR_TOPIC:-}
+      READING_SAVE_INTERVAL: ${READING_SAVE_INTERVAL:-1m}
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8088}:80"
+
+volumes:
+  db-data:

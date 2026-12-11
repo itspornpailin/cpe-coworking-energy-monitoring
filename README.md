@@ -98,3 +98,7 @@ Set `MQTT_ENABLED=true`, `MOCK_SENSORS=false` and `MQTT_BROKER_URL`. Nodes publi
 - **Still the wrong port:** a `VITE_API_BASE_URL` set in your terminal overrides `frontend/.env`. Open a new terminal.
 - **Changed `backend/.env`:** restart the API.
 - **Never commit** `.env` files. They hold your passwords.
+
+## Deploy to a server
+
+See [DEPLOY.md](DEPLOY.md) (Docker Compose: database, API and dashboard together).
