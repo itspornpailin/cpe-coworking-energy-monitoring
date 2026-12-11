@@ -38,6 +38,8 @@ services:
       MQTT_AC_TOPIC: ${MQTT_AC_TOPIC:-}
       MQTT_DOOR_TOPIC: ${MQTT_DOOR_TOPIC:-}
       READING_SAVE_INTERVAL: ${READING_SAVE_INTERVAL:-1m}
+      # Local time: the people count resets to 0 at midnight in this zone.
+      TZ: ${TZ:-Asia/Bangkok}
 
   web:
     build: ./frontend

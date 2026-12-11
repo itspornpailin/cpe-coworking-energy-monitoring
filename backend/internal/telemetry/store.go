@@ -310,6 +310,10 @@ func (s *Store) Run(ctx context.Context) {
 					err,
 				)
 			}
+
+			if err := s.ResetOccupancyIfNewDay(ctx, time.Now()); err != nil {
+				log.Printf("failed to reset the room count: %v", err)
+			}
 		}
 	}
 }

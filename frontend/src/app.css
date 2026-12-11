@@ -1336,3 +1336,38 @@ input[type="checkbox"] {
   color: var(--muted);
   font-size: 0.75rem;
 }
+
+/* ---------- People in the room ---------- */
+.occupancy-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 0;
+}
+
+.occupancy-figures dt { color: var(--muted); font-size: 0.85rem; }
+.occupancy-figures dd { margin: 0; font-size: 1.5rem; font-weight: 700; }
+
+/* ResponsiveContainer needs a parent with its own height. */
+.occupancy-chart { height: 220px; }
+
+.occupancy-chart .recharts-line-curve { stroke: var(--accent); }
+.occupancy-chart .recharts-cartesian-grid line { stroke: var(--border); }
+.occupancy-chart .recharts-cartesian-axis-tick-value { fill: var(--muted); font-size: 0.8rem; }
+
+/* The small counters drawn on the two doors. */
+
+.plan-door-dot {
+  fill: #37474f;
+  stroke: #ffffff;
+  stroke-width: 2;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 55%));
+}
+
+/* Electricity graph (admin). */
+.energy-graph h3 { margin: 0 0 6px; font-size: 1rem; }
+.energy-graph h3 span { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+.energy-chart { height: 220px; }
+.energy-chart .recharts-bar-rectangle path { fill: var(--accent); }
+.energy-chart .recharts-cartesian-grid line { stroke: var(--border); }
+.energy-chart .recharts-cartesian-axis-tick-value { fill: var(--muted); font-size: 0.8rem; }

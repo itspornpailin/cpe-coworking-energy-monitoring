@@ -51,6 +51,12 @@ import {
   LoginModal,
 } from "./components/LoginModal";
 
+import { OccupancyPanel } from "./components/OccupancyPanel";
+
+import { getOccupancy } from "./api/occupancy";
+
+import type { Occupancy } from "./types/occupancy";
+
 import {
   RoomPlanPanel,
 } from "./components/RoomPlanPanel";
@@ -169,6 +175,9 @@ function App() {
 
   const [acUnits, setAcUnits] =
     useState<AcUnitStatus[]>([]);
+
+  const [occupancy, setOccupancy] =
+    useState<Occupancy | null>(null);
 
   const [
     environmentLoading,
@@ -324,6 +333,7 @@ function App() {
           zones,
           nodes,
           acs,
+          people,
         ] =
           await Promise.allSettled([
             getEnvironmentZones(
@@ -335,10 +345,16 @@ function App() {
             ),
 
             getAcUnits(signal),
+
+            getOccupancy(signal),
           ]);
 
         if (acs.status === "fulfilled") {
           setAcUnits(acs.value);
+        }
+
+        if (people.status === "fulfilled") {
+          setOccupancy(people.value);
         }
 
         if (
@@ -368,6 +384,7 @@ function App() {
           zones,
           nodes,
           acs,
+          people,
         ]) {
           if (
             result.status ===
@@ -671,13 +688,19 @@ function App() {
             {translations[language].status.offline}
           </p>
         ) : (
-          environmentNodes.length > 0 && (
-            <p className="status-strip">
-              {translations[language].status.reporting}:{" "}
-              {environmentNodes.filter((node) => !node.stale).length} /{" "}
-              {environmentNodes.length}
-            </p>
-          )
+          <p className="status-strip">
+            {/* The sensor count is for admins; guests only see how busy the room is. */}
+            {isAdmin && environmentNodes.length > 0 && (
+              <>
+                {translations[language].status.reporting}:{" "}
+                {environmentNodes.filter((node) => !node.stale).length} /{" "}
+                {environmentNodes.length}
+                {occupancy && " · "}
+              </>
+            )}
+            {occupancy &&
+              `${translations[language].status.people}: ${occupancy.count}`}
+          </p>
         )}
 
         <div className="digital-twin-layout">
@@ -690,6 +713,8 @@ function App() {
               namedNodes
             }
             acUnits={acUnits}
+            occupancy={occupancy}
+            isAdmin={isAdmin}
             onEditModeChange={
               isAdmin
                 ? setEditMode
@@ -751,6 +776,12 @@ function App() {
             }
           />
         </div>
+
+        <OccupancyPanel
+          language={language}
+          count={occupancy?.count ?? null}
+          isAdmin={isAdmin}
+        />
 
         {isAdmin && (
           <AcEnergyPanel

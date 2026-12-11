@@ -74,6 +74,10 @@ func Run(ctx context.Context, db *pgxpool.Pool, store *telemetry.Store, interval
 		return
 	}
 
+	if err := backfill(ctx, db, time.Now()); err != nil {
+		log.Printf("mock sensors: history failed: %v", err)
+	}
+
 	log.Printf("mock sensors: publishing %d demo nodes every %s", len(nodes), interval)
 
 	ticker := time.NewTicker(interval)
@@ -81,6 +85,7 @@ func Run(ctx context.Context, db *pgxpool.Pool, store *telemetry.Store, interval
 
 	for {
 		publish(ctx, store, time.Now())
+		walkThroughDoors(ctx, db, store, time.Now())
 
 		select {
 		case <-ctx.Done():
@@ -112,6 +117,83 @@ func publish(ctx context.Context, store *telemetry.Store, now time.Time) {
 
 		if err := store.UpdateAC(ctx, acID(i), nil, &running, now); err != nil {
 			log.Printf("mock sensors: %s: %v", acID(i), err)
+		}
+	}
+}
+
+// People the demo room holds at each hour (0-23): empty at night, busy late morning and
+// afternoon, a lunch dip, and a few students staying late.
+var peopleByHour = [24]int{
+	0, 0, 0, 0, 0, 0, 0, 0,
+	3, 12, 20, 24, 14, 22, 26, 25,
+	20, 14, 8, 4, 3, 2, 1, 0,
+}
+
+// DoorTarget is how many people the demo room should hold at time t. It wobbles by up to
+// 3 people every 5 minutes, differently each day, and weekends are a third as busy.
+func DoorTarget(t time.Time) int {
+	target := peopleByHour[t.Hour()]
+	if target == 0 {
+		return 0
+	}
+
+	if day := t.Weekday(); day == time.Saturday || day == time.Sunday {
+		target /= 3
+	}
+
+	return max(0, target+(t.Hour()+t.Minute()/5+t.YearDay())%7-3)
+}
+
+// crossings returns the people who walk through the doors in one step: +1 in, -1 out.
+// Up to 3 move toward target. When the room is already at target during opening hours,
+// someone still comes or goes now and then, so the count keeps moving.
+func crossings(count, target int) []int {
+	var steps []int
+
+	for n := 1 + rand.IntN(3); n > 0 && count != target; n-- {
+		step := 1
+		if count > target {
+			step = -1
+		}
+
+		steps = append(steps, step)
+		count += step
+	}
+
+	if len(steps) == 0 && target > 0 && rand.Float64() < 0.4 {
+		if count > 0 && rand.IntN(2) == 0 {
+			return []int{-1}
+		}
+
+		return []int{1}
+	}
+
+	return steps
+}
+
+// walkThroughDoors sends people IN or OUT through random doors, toward DoorTarget.
+// It uses the real door_left and door_right nodes (from migration 00015), so it goes
+// through the same counting code as the hardware.
+func walkThroughDoors(ctx context.Context, db *pgxpool.Pool, store *telemetry.Store, now time.Time) {
+	var count int
+	if err := db.QueryRow(ctx, `SELECT current_count FROM room_occupancy;`).Scan(&count); err != nil {
+		log.Printf("mock sensors: people count: %v", err)
+		return
+	}
+
+	for _, step := range crossings(count, DoorTarget(simulatedTime(now))) {
+		direction := "IN"
+		if step < 0 {
+			direction = "OUT"
+		}
+
+		door := "door_left"
+		if rand.IntN(2) == 1 {
+			door = "door_right"
+		}
+
+		if err := store.RecordDoor(ctx, door, direction, now); err != nil {
+			log.Printf("mock sensors: %s: %v", door, err)
 		}
 	}
 }

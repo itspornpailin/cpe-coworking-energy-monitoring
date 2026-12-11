@@ -43,6 +43,8 @@ import type {
   EnvironmentZone,
 } from "../types/environment";
 
+import type { Occupancy } from "../types/occupancy";
+
 import {
   LUX_SCALE,
   TEMPERATURE_SCALE,
@@ -89,6 +91,12 @@ interface RoomPlanPanelProps {
 
   // Drawn on the temperature map only. Admins move them with "Move sensors".
   acUnits?: AcUnitStatus[];
+
+  // People in the room and where the two door counters are. Shown on both maps.
+  occupancy?: Occupancy | null;
+
+  // Admins also see how many sensors are not on the plan yet.
+  isAdmin?: boolean;
 
   editing?: PlanEditing;
 
@@ -155,6 +163,7 @@ const COPY = {
     acOff: "OFF",
     acOnKey: "Air conditioner ON",
     acOffKey: "Air conditioner OFF",
+    doorKey: (name: string) => `${name} (people counter)`,
 
     fallbackTitle:
       "2D room view unavailable",
@@ -233,6 +242,7 @@ const COPY = {
     acOff: "ปิด",
     acOnKey: "แอร์เปิดอยู่",
     acOffKey: "แอร์ปิดอยู่",
+    doorKey: (name: string) => `${name} (เซนเซอร์นับคน)`,
 
     fallbackTitle:
       "ไม่สามารถแสดงแผนผังห้อง 2D ได้",
@@ -325,6 +335,8 @@ export function RoomPlanPanel({
   zones,
   nodes,
   acUnits = [],
+  occupancy = null,
+  isAdmin = false,
   editing,
   onEditModeChange,
   onRenameZone,
@@ -1263,6 +1275,21 @@ export function RoomPlanPanel({
                     </g>
                   );
                 })}
+              {/* People counters on the two doors: smaller than the sensor dots (r 8). */}
+              {occupancy?.doors.map((door) =>
+                door.x === null || door.y === null ? null : (
+                  <g
+                    key={door.nodeId}
+                    className="plan-door"
+                    transform={`translate(${door.x} ${door.y})`}
+                    role="img"
+                    aria-label={copy.doorKey(door.name)}
+                  >
+                    <title>{copy.doorKey(door.name)}</title>
+                    <circle className="plan-door-dot" r="4.5" />
+                  </g>
+                ),
+              )}
             </svg>
           )}
 
@@ -1576,7 +1603,8 @@ export function RoomPlanPanel({
               ? copy.waiting
               : `${copy.updated} ${lastUpdated}`}
 
-            {unplacedCount > 0 &&
+            {isAdmin &&
+              unplacedCount > 0 &&
               ` · ${copy.notPlaced(
                 unplacedCount,
               )}`}

@@ -1,6 +1,7 @@
 package mocksensors
 
 import (
+	"math/rand/v2"
 	"testing"
 	"time"
 )
@@ -64,5 +65,70 @@ func TestACsShowBothStatesDuringTheDay(t *testing.T) {
 		if ACRunning(i, at(20, 0)) {
 			t.Errorf("AC %d is ON at 20:00, after office hours", i+1)
 		}
+	}
+}
+
+func TestDoorTargetFollowsTheDay(t *testing.T) {
+	if got := DoorTarget(at(3, 0)); got != 0 {
+		t.Errorf("03:00 target %d, want an empty room", got)
+	}
+
+	for h := 0; h < 24; h++ {
+		for m := 0; m < 60; m += 5 {
+			if got := DoorTarget(at(h, m)); got < 0 || got > 30 {
+				t.Errorf("%02d:%02d target %d, want 0-30", h, m, got)
+			}
+		}
+	}
+
+	if DoorTarget(at(14, 0)) <= DoorTarget(at(12, 0)) {
+		t.Error("the afternoon should be busier than the lunch dip")
+	}
+}
+
+func TestCrossingsMoveTowardTheTargetAndNeverGoNegative(t *testing.T) {
+	moved := false
+
+	for range 500 {
+		count, target := rand.IntN(30), rand.IntN(30)
+
+		for _, step := range crossings(count, target) {
+			if step != 1 && step != -1 {
+				t.Fatalf("step %d", step)
+			}
+
+			if count != target && (step > 0) != (target > count) {
+				t.Fatalf("count %d, target %d: stepped the wrong way", count, target)
+			}
+
+			count += step
+			moved = true
+
+			if count < 0 {
+				t.Fatalf("negative count")
+			}
+		}
+	}
+
+	if !moved {
+		t.Error("nobody ever walked through a door")
+	}
+
+	if len(crossings(0, 0)) != 0 {
+		t.Error("an empty room with an empty target must stay empty")
+	}
+}
+
+func TestACOnMinutesStaysInAnHour(t *testing.T) {
+	for i := range acCount {
+		for h := range 24 {
+			if m := acOnMinutes(i, at(h, 0)); m < 0 || m > 60 {
+				t.Errorf("AC %d at %02d:00: %v minutes", i, h, m)
+			}
+		}
+	}
+
+	if acOnMinutes(acCount-1, at(14, 0)) != 0 {
+		t.Error("the last demo AC is always OFF")
 	}
 }

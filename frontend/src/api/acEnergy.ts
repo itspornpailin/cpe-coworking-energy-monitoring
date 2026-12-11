@@ -5,6 +5,7 @@ import {
 
 import type {
   AcEnergy,
+  AcEnergyHistory,
   AcSpecs,
 } from "../types/acEnergy";
 
@@ -27,5 +28,16 @@ export function setAcSpecs(
   return apiPut(
     `/admin/ac-units/${encodeURIComponent(nodeId)}`,
     specs,
+  );
+}
+
+// Admin only. kWh per hour for up to 2 days, per day for longer.
+export function getAcEnergyHistory(
+  hours: number,
+  signal?: AbortSignal,
+): Promise<AcEnergyHistory> {
+  return apiGet<AcEnergyHistory>(
+    `/ac-energy-history?hours=${hours}`,
+    signal,
   );
 }

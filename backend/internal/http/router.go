@@ -132,6 +132,11 @@ func NewRouter(
 			live,
 		)
 
+	occupancyHandler :=
+		handler.NewOccupancyHandler(
+			db,
+		)
+
 	router.Route(
 		"/api/v1",
 		func(r chi.Router) {
@@ -159,6 +164,16 @@ func NewRouter(
 			r.Get(
 				"/ac-units",
 				nodeHandler.ACUnits,
+			)
+
+			r.Get(
+				"/occupancy",
+				occupancyHandler.Current,
+			)
+
+			r.Get(
+				"/occupancy-history",
+				occupancyHandler.History,
 			)
 
 			r.Get(
@@ -203,6 +218,11 @@ func NewRouter(
 					admin.Get(
 						"/ac-energy",
 						acEnergyHandler.Energy,
+					)
+
+					admin.Get(
+						"/ac-energy-history",
+						acEnergyHandler.History,
 					)
 
 					admin.Put(
