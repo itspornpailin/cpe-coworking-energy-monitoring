@@ -20,6 +20,11 @@ func TestSmoothInterval(t *testing.T) {
 		t.Errorf("long gap should be ignored, got %v", got)
 	}
 
+	// A 15-minute node with a few seconds of jitter must still teach its interval.
+	if got := smoothInterval(0, 15*time.Minute+10*time.Second); got != 15*time.Minute+10*time.Second {
+		t.Errorf("15-minute gap should be learned, got %v", got)
+	}
+
 	if got := smoothInterval(10*time.Second, 0); got != 10*time.Second {
 		t.Errorf("zero gap should be ignored, got %v", got)
 	}
@@ -34,6 +39,7 @@ func TestStaleAfterFollowsTheNodesOwnRhythm(t *testing.T) {
 		{"unknown interval uses the default", 0, defaultStaleAfter},
 		{"3 missed messages", 20 * time.Second, 60 * time.Second},
 		{"very chatty node still gets the minimum", time.Second, minStaleAfter},
+		{"15-minute battery node gets 45 minutes", 15 * time.Minute, 45 * time.Minute},
 		{"very slow node is capped", time.Hour, maxStaleAfter},
 	}
 
