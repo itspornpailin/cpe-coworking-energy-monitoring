@@ -38,6 +38,7 @@ import {
 } from "../lib/zones";
 
 import type {
+  AcUnitStatus,
   EnvironmentNode,
   EnvironmentZone,
 } from "../types/environment";
@@ -85,6 +86,10 @@ interface RoomPlanPanelProps {
   language: Language;
   zones: EnvironmentZone[];
   nodes: EnvironmentNode[];
+
+  // Drawn on the temperature map only. Admins move them with "Move sensors".
+  acUnits?: AcUnitStatus[];
+
   editing?: PlanEditing;
 
   // Admin only: shows the "Move sensors" button above the map. `editing` is set while it is on.
@@ -111,6 +116,27 @@ type PlacedNode =
     y: number;
   };
 
+// What dragging and keyboard nudging need from any marker.
+type Spot = {
+  nodeId: string;
+  x: number;
+  y: number;
+};
+
+// Centres of the 7 AC shapes drawn in cpe-coworkingAC.svg.
+// shortcut: an AC without a saved position takes the next shape no other AC sits on,
+// in node-id order (with no free shape it is not drawn); an admin drags it onto the
+// right one with "Move sensors".
+const AC_SPOTS: [number, number][] = [
+  [22.5, 92],
+  [22.5, 227],
+  [566.5, 89],
+  [566.5, 375.5],
+  [855.5, 89],
+  [854.5, 227],
+  [855.5, 373],
+];
+
 // Brightness shows where the lights are, Temperature where the air conditioners are.
 const ROOM_PLAN_URLS = {
   lux: `${import.meta.env.BASE_URL}roomplan/cpe-coworkingLights.svg`,
@@ -124,6 +150,11 @@ const COPY = {
 
     notToScale:
       "Not to scale",
+
+    acOn: "ON",
+    acOff: "OFF",
+    acOnKey: "Air conditioner ON",
+    acOffKey: "Air conditioner OFF",
 
     fallbackTitle:
       "2D room view unavailable",
@@ -197,6 +228,11 @@ const COPY = {
 
     notToScale:
       "ไม่ใช่มาตราส่วนจริง",
+
+    acOn: "เปิด",
+    acOff: "ปิด",
+    acOnKey: "แอร์เปิดอยู่",
+    acOffKey: "แอร์ปิดอยู่",
 
     fallbackTitle:
       "ไม่สามารถแสดงแผนผังห้อง 2D ได้",
@@ -288,6 +324,7 @@ export function RoomPlanPanel({
   language,
   zones,
   nodes,
+  acUnits = [],
   editing,
   onEditModeChange,
   onRenameZone,
@@ -357,6 +394,37 @@ export function RoomPlanPanel({
             }
           : node,
       );
+
+  // AC shapes no placed AC sits on; unplaced ACs fill these in node-id order.
+  const freeAcSpots = AC_SPOTS.filter(
+    ([sx, sy]) =>
+      !acUnits.some(
+        (unit) =>
+          unit.x !== null &&
+          unit.y !== null &&
+          Math.hypot(unit.x - sx, unit.y - sy) < 20,
+      ),
+  );
+
+  let nextFreeSpot = 0;
+
+  const placedAcs =
+    acUnits
+      .map((unit) => {
+        const spot =
+          unit.x !== null && unit.y !== null
+            ? [unit.x, unit.y]
+            : freeAcSpots[nextFreeSpot++];
+
+        if (!spot) {
+          return null;
+        }
+
+        return drag?.id === unit.nodeId
+          ? { ...unit, x: drag.x, y: drag.y }
+          : { ...unit, x: spot[0], y: spot[1] };
+      })
+      .filter((unit) => unit !== null);
 
   const zoneColor =
     zoneColors(zones);
@@ -628,7 +696,7 @@ export function RoomPlanPanel({
 
   function handleNodePointerDown(
     event: PointerEvent<SVGGElement>,
-    node: PlacedNode,
+    node: Spot,
   ) {
     if (!editing) {
       return;
@@ -654,7 +722,7 @@ export function RoomPlanPanel({
 
   function handleNodePointerMove(
     event: PointerEvent<SVGGElement>,
-    node: PlacedNode,
+    node: Spot,
   ) {
     if (drag?.id !== node.nodeId) {
       return;
@@ -674,7 +742,7 @@ export function RoomPlanPanel({
   }
 
   function handleNodePointerUp(
-    node: PlacedNode,
+    node: Spot,
   ) {
     if (
       editing &&
@@ -694,7 +762,7 @@ export function RoomPlanPanel({
   // Arrow keys nudge the focused sensor (hold Shift for bigger steps).
   function handleNodeKeyDown(
     event: KeyboardEvent<SVGGElement>,
-    node: PlacedNode,
+    node: Spot,
   ) {
     if (
       picking &&
@@ -1108,6 +1176,93 @@ export function RoomPlanPanel({
                   </g>
                 );
               })}
+
+              {layer === "temperature" &&
+                placedAcs.map((unit) => {
+                  const state =
+                    unit.running === null
+                      ? copy.stale
+                      : unit.running
+                        ? copy.acOnKey
+                        : copy.acOffKey;
+
+                  const description = `${unit.name} · ${state}`;
+
+                  return (
+                    <g
+                      key={unit.nodeId}
+                      className={[
+                        "plan-ac",
+                        unit.running === null
+                          ? "is-stale"
+                          : unit.running
+                            ? "is-on"
+                            : "is-off",
+                        editing?.selectedId === unit.nodeId
+                          ? "is-selected"
+                          : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      transform={`translate(${unit.x} ${unit.y})`}
+                      tabIndex={0}
+                      role="img"
+                      aria-label={description}
+                      onClick={(event) =>
+                        event.stopPropagation()
+                      }
+                      onPointerDown={(event) =>
+                        handleNodePointerDown(event, unit)
+                      }
+                      onPointerMove={(event) =>
+                        handleNodePointerMove(event, unit)
+                      }
+                      onPointerUp={() =>
+                        handleNodePointerUp(unit)
+                      }
+                      onPointerCancel={() =>
+                        setDrag(null)
+                      }
+                      onKeyDown={
+                        editing
+                          ? (event) =>
+                              handleNodeKeyDown(event, unit)
+                          : undefined
+                      }
+                    >
+                      <title>{description}</title>
+
+                      {/* The same thin unit the drawing uses (9 x 44), a little larger,
+                          with the sensor dots' white ring and shadow. */}
+                      <rect
+                        className="plan-ac-body"
+                        x="-6"
+                        y="-24"
+                        width="12"
+                        height="48"
+                        rx="3"
+                      />
+
+                      {/* Beside the bar, on the side facing into the room. */}
+                      <text
+                        className="plan-node-label"
+                        y="4"
+                        x={unit.x > PLAN_WIDTH - 60 ? -11 : 11}
+                        textAnchor={
+                          unit.x > PLAN_WIDTH - 60
+                            ? "end"
+                            : "start"
+                        }
+                      >
+                        {unit.running === null
+                          ? "—"
+                          : unit.running
+                            ? copy.acOn
+                            : copy.acOff}
+                      </text>
+                    </g>
+                  );
+                })}
             </svg>
           )}
 
@@ -1315,9 +1470,28 @@ export function RoomPlanPanel({
               </li>
             )}
 
-            {nodes.some(
+            {layer === "temperature" &&
+              placedAcs.length > 0 && (
+                <>
+                  <li>
+                    <span className="plan-legend-chip plan-legend-ac is-on" />
+                    {copy.acOnKey}
+                  </li>
+
+                  <li>
+                    <span className="plan-legend-chip plan-legend-ac is-off" />
+                    {copy.acOffKey}
+                  </li>
+                </>
+              )}
+
+            {(nodes.some(
               (node) => node.stale,
-            ) && (
+            ) ||
+              (layer === "temperature" &&
+                placedAcs.some(
+                  (unit) => unit.running === null,
+                ))) && (
               <li>
                 <span className="plan-legend-chip plan-legend-stale" />
 
