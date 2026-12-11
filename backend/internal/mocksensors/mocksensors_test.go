@@ -47,3 +47,22 @@ func TestNodesAreInsideTheDrawing(t *testing.T) {
 		}
 	}
 }
+
+func TestACsShowBothStatesDuringTheDay(t *testing.T) {
+	on := 0
+	for i := range acCount {
+		if ACRunning(i, at(14, 0)) {
+			on++
+		}
+	}
+
+	if on == 0 || on == acCount {
+		t.Errorf("at 14:00 %d of %d ACs are ON; the map needs both ON and OFF", on, acCount)
+	}
+
+	for i := range acCount {
+		if ACRunning(i, at(20, 0)) {
+			t.Errorf("AC %d is ON at 20:00, after office hours", i+1)
+		}
+	}
+}

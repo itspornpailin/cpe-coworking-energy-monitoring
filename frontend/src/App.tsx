@@ -26,6 +26,7 @@ import {
 } from "./api/client";
 
 import {
+  getAcUnits,
   getEnvironmentNodes,
   getEnvironmentZones,
 } from "./api/environment";
@@ -74,6 +75,7 @@ import type {
 } from "./types/auth";
 
 import type {
+  AcUnitStatus,
   EnvironmentNode,
   EnvironmentZone,
 } from "./types/environment";
@@ -164,6 +166,9 @@ function App() {
     useState<EnvironmentNode[]>(
       [],
     );
+
+  const [acUnits, setAcUnits] =
+    useState<AcUnitStatus[]>([]);
 
   const [
     environmentLoading,
@@ -318,6 +323,7 @@ function App() {
         const [
           zones,
           nodes,
+          acs,
         ] =
           await Promise.allSettled([
             getEnvironmentZones(
@@ -327,7 +333,13 @@ function App() {
             getEnvironmentNodes(
               signal,
             ),
+
+            getAcUnits(signal),
           ]);
+
+        if (acs.status === "fulfilled") {
+          setAcUnits(acs.value);
+        }
 
         if (
           zones.status ===
@@ -355,6 +367,7 @@ function App() {
         for (const result of [
           zones,
           nodes,
+          acs,
         ]) {
           if (
             result.status ===
@@ -515,6 +528,14 @@ function App() {
         ),
     );
 
+    setAcUnits((current) =>
+      current.map((unit) =>
+        unit.nodeId === nodeId
+          ? { ...unit, x, y }
+          : unit,
+      ),
+    );
+
     try {
       await setNodePosition(
         nodeId,
@@ -668,6 +689,7 @@ function App() {
             nodes={
               namedNodes
             }
+            acUnits={acUnits}
             onEditModeChange={
               isAdmin
                 ? setEditMode

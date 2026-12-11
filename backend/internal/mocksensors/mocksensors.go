@@ -152,11 +152,14 @@ ON CONFLICT DO NOTHING;`, n.Zone, n.ID); err != nil {
 
 	}
 
-	for i := range acCount {
+	// Each demo AC sits on one of the drawn AC shapes, so it is the one the map shows.
+	// A position an admin already set is kept.
+	for i, spot := range acSpots {
 		if _, err := db.Exec(ctx, `
-INSERT INTO sensor_nodes (node_id, node_type, name)
-VALUES ($1, 'ac', $2)
-ON CONFLICT (node_id) DO NOTHING;`, acID(i), fmt.Sprintf("AC %d", i+1)); err != nil {
+INSERT INTO sensor_nodes (node_id, node_type, name, x_pos, y_pos)
+VALUES ($1, 'ac', $2, $3, $4)
+ON CONFLICT (node_id) DO UPDATE SET x_pos = EXCLUDED.x_pos, y_pos = EXCLUDED.y_pos
+WHERE sensor_nodes.x_pos IS NULL;`, acID(i), fmt.Sprintf("AC %d", i+1), spot[0], spot[1]); err != nil {
 			return err
 		}
 	}
@@ -164,7 +167,14 @@ ON CONFLICT (node_id) DO NOTHING;`, acID(i), fmt.Sprintf("AC %d", i+1)); err != 
 	return nil
 }
 
-// The room has 7 ceiling-suspended air conditioners.
+// The room has 7 ceiling-suspended air conditioners: the centres of the grey AC
+// shapes in cpe-coworkingAC.svg (drawing coordinates).
+var acSpots = [acCount][2]float64{
+	{22.5, 92}, {22.5, 227},
+	{566.5, 89}, {566.5, 375.5},
+	{855.5, 89}, {854.5, 227}, {855.5, 373},
+}
+
 const acCount = 7
 
 func acID(i int) string {
@@ -172,8 +182,13 @@ func acID(i int) string {
 }
 
 // ACRunning says whether demo air conditioner i (0-based) is ON at time t:
-// the first four run 09:00-18:00, the rest join for the busier afternoon.
+// the first four run 09:00-18:00, the next two join for the busier afternoon,
+// and the last one stays OFF so both states can always be seen.
 func ACRunning(i int, t time.Time) bool {
+	if i == acCount-1 {
+		return false
+	}
+
 	start := 9
 	if i >= 4 {
 		start = 13
