@@ -165,6 +165,13 @@ func (s *Service) Login(
 			s.sessionTTL,
 		)
 
+	// Best effort: drop expired sessions so the table does not grow forever.
+	_, _ = s.db.Exec(
+		ctx,
+		`DELETE FROM sessions WHERE expires_at <= $1`,
+		now,
+	)
+
 	_, err = s.db.Exec(
 		ctx,
 		`

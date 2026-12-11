@@ -29,8 +29,17 @@ func NewRouter(
 		middleware.RequestID,
 	)
 
+	// Without a trusted proxy, X-Forwarded-For is client-controlled and must be ignored.
+	if cfg.TrustProxy {
+		router.Use(
+			middleware.RealIP,
+		)
+	}
+
 	router.Use(
-		middleware.RealIP,
+		appmiddleware.SecurityHeaders(
+			cfg.CookieSecure,
+		),
 	)
 
 	router.Use(
@@ -67,6 +76,12 @@ func NewRouter(
 
 				MaxAge: 300,
 			},
+		),
+	)
+
+	router.Use(
+		appmiddleware.RequireSameOrigin(
+			cfg.FrontendOrigin,
 		),
 	)
 

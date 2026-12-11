@@ -135,6 +135,7 @@ func main() {
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
 		WriteTimeout:      cfg.WriteTimeout,
 		IdleTimeout:       cfg.IdleTimeout,
+		MaxHeaderBytes:    16 << 10,
 	}
 
 	shutdownContext, stop := signal.NotifyContext(

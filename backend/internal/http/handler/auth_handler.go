@@ -4,16 +4,31 @@ import (
 	"encoding/json"
 	"errors"
 	"mime"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/itspornpailin/cpe-coworking-energy-monitoring/backend/internal/auth"
 	"github.com/itspornpailin/cpe-coworking-energy-monitoring/backend/internal/domain"
 )
 
+// Failed logins allowed per window. The username limit stops guessing one account from many
+// addresses; the address limit stops one address from trying many accounts. The cost is that
+// someone who knows the admin username can lock that login for the window.
+const (
+	loginUserLimit  = 5
+	loginIPLimit    = 20
+	loginFailWindow = 15 * time.Minute
+)
+
 type AuthHandler struct {
 	auth         *auth.Service
 	cookieSecure bool
+
+	userFailures *auth.FailureLimiter
+	ipFailures   *auth.FailureLimiter
 }
 
 type loginRequest struct {
@@ -34,6 +49,9 @@ func NewAuthHandler(
 	return &AuthHandler{
 		auth:         authService,
 		cookieSecure: cookieSecure,
+
+		userFailures: auth.NewFailureLimiter(loginUserLimit, loginFailWindow),
+		ipFailures:   auth.NewFailureLimiter(loginIPLimit, loginFailWindow),
 	}
 }
 
@@ -98,6 +116,27 @@ func (h *AuthHandler) Login(
 		return
 	}
 
+	ip := clientIP(r)
+	userKey := strings.ToLower(request.Username)
+
+	if wait := max(
+		h.ipFailures.RetryAfter(ip),
+		h.userFailures.RetryAfter(userKey),
+	); wait > 0 {
+		w.Header().Set(
+			"Retry-After",
+			strconv.Itoa(int(wait.Seconds())+1),
+		)
+
+		writeAuthError(
+			w,
+			http.StatusTooManyRequests,
+			"too many failed attempts, try again later",
+		)
+
+		return
+	}
+
 	result, err :=
 		h.auth.Login(
 			r.Context(),
@@ -109,6 +148,9 @@ func (h *AuthHandler) Login(
 		err,
 		auth.ErrInvalidCredentials,
 	) {
+		h.ipFailures.Fail(ip)
+		h.userFailures.Fail(userKey)
+
 		/*
 			Always return the same response for:
 			  - wrong username
@@ -134,6 +176,8 @@ func (h *AuthHandler) Login(
 
 		return
 	}
+
+	h.userFailures.Reset(userKey)
 
 	h.setSessionCookie(
 		w,
@@ -302,6 +346,23 @@ func (h *AuthHandler) clearSessionCookie(
 			MaxAge: -1,
 		},
 	)
+}
+
+// clientIP is the caller's address. Behind a trusted proxy the RealIP middleware has already
+// replaced RemoteAddr with the forwarded address (no port), which is returned as is.
+func clientIP(
+	r *http.Request,
+) string {
+	host, _, err :=
+		net.SplitHostPort(
+			r.RemoteAddr,
+		)
+
+	if err != nil {
+		return r.RemoteAddr
+	}
+
+	return host
 }
 
 func guestAuthResponse() authResponse {
