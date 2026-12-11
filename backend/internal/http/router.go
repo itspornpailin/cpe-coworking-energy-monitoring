@@ -155,6 +155,12 @@ func NewRouter(
 				nodeHandler.List,
 			)
 
+			// ON/OFF only; the energy estimate stays admin-only.
+			r.Get(
+				"/ac-units",
+				nodeHandler.ACUnits,
+			)
+
 			r.Get(
 				"/environment-history",
 				historyHandler.List,

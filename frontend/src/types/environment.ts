@@ -42,3 +42,17 @@ export interface EnvironmentNode {
   // True when the node has not reported recently, or never.
   stale: boolean;
 }
+
+// One air conditioner on the room drawing. Mirrors acUnitStatus in
+// backend/internal/http/handler/node_handler.go.
+export interface AcUnitStatus {
+  nodeId: string;
+  name: string;
+
+  // Null until an admin places it; the map then uses the drawn AC shapes.
+  x: number | null;
+  y: number | null;
+
+  // Null when the vibration sensor has not reported recently.
+  running: boolean | null;
+}

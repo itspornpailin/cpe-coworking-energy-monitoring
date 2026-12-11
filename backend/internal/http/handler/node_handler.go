@@ -102,6 +102,57 @@ ORDER BY n.node_id;`)
 	writeLightingJSON(w, http.StatusOK, nodes)
 }
 
+type acUnitStatus struct {
+	NodeID string `json:"nodeId"`
+	Name   string `json:"name"`
+
+	X *float64 `json:"x"`
+	Y *float64 `json:"y"`
+
+	// Null when the node has not reported recently (or never).
+	Running *bool `json:"running"`
+}
+
+// ACUnits returns every air conditioner with its position and ON/OFF state.
+// Public: it shows no energy figures, which stay admin-only.
+func (h *NodeHandler) ACUnits(w http.ResponseWriter, r *http.Request) {
+	rows, err := h.db.Query(r.Context(), `
+SELECT node_id, COALESCE(NULLIF(name, ''), node_id), x_pos, y_pos
+FROM sensor_nodes
+WHERE node_type = 'ac' AND is_active
+ORDER BY node_id;`)
+	if err != nil {
+		writeLightingError(w, http.StatusInternalServerError, "unable to load air conditioners")
+		return
+	}
+	defer rows.Close()
+
+	units := []acUnitStatus{}
+	now := time.Now()
+
+	for rows.Next() {
+		var u acUnitStatus
+
+		if err := rows.Scan(&u.NodeID, &u.Name, &u.X, &u.Y); err != nil {
+			writeLightingError(w, http.StatusInternalServerError, "unable to read air conditioner")
+			return
+		}
+
+		if reading, ok := h.live.Get(u.NodeID); ok && !telemetry.IsStale(reading, now) {
+			u.Running = reading.IsRunning
+		}
+
+		units = append(units, u)
+	}
+
+	if err := rows.Err(); err != nil {
+		writeLightingError(w, http.StatusInternalServerError, "unable to read air conditioners")
+		return
+	}
+
+	writeLightingJSON(w, http.StatusOK, units)
+}
+
 type setNodeZoneRequest struct {
 	// null removes the node from its zone.
 	ZoneID *int64 `json:"zoneId"`
@@ -197,7 +248,7 @@ func (h *NodeHandler) SetPosition(w http.ResponseWriter, r *http.Request) {
 	tag, err := h.db.Exec(r.Context(), `
 UPDATE sensor_nodes
 SET x_pos = $2, y_pos = $3, updated_at = NOW()
-WHERE node_id = $1 AND node_type = 'environment';`,
+WHERE node_id = $1 AND node_type IN ('environment', 'ac');`,
 		nodeID, req.X, req.Y)
 	if err != nil {
 		writeLightingError(w, http.StatusInternalServerError, "unable to update node")

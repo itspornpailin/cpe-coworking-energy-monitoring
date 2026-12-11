@@ -621,6 +621,48 @@ input[type="checkbox"] {
   background: #e9eeed;
 }
 
+/* Air conditioners: green = ON, red = OFF, dashed = no recent data.
+   The ON/OFF text under each one means colour is never the only cue. */
+.plan-ac { outline: none; }
+
+/* Same white ring and shadow as the sensor dots, so it stands out the same way. */
+.plan-ac-body {
+  stroke: #ffffff;
+  stroke-width: 3;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 55%));
+}
+
+.plan-ac.is-on .plan-ac-body { fill: #1f8a4c; }
+.plan-ac.is-on .plan-node-label { fill: #146c3a; }
+.plan-legend-ac.is-on { background: #1f8a4c; }
+
+.plan-ac.is-off .plan-ac-body { fill: #c62828; }
+.plan-ac.is-off .plan-node-label { fill: #a31f1f; }
+.plan-legend-ac.is-off { background: #c62828; }
+
+/* A small upright bar, like the AC shape on the map. */
+.plan-legend-ac {
+  width: 6px;
+  height: 16px;
+  border-radius: 2px;
+}
+
+.plan-ac.is-stale .plan-ac-body {
+  fill: #e9eeed;
+  stroke: #5f6f6a;
+  stroke-dasharray: 3 2.5;
+}
+
+.plan-ac.is-stale .plan-node-label { fill: #4c5a53; }
+
+.plan-ac:focus-visible .plan-ac-body,
+.plan-ac.is-selected .plan-ac-body { stroke: #12301f; stroke-width: 4; }
+
+.room-plan-svg.is-editing .plan-ac {
+  cursor: grab;
+  touch-action: none;
+}
+
 .plan-status {
   margin: 0;
   color: var(--muted);
