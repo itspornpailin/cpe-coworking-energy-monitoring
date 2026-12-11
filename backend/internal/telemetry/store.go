@@ -35,10 +35,13 @@ const (
 	missedMessagesBeforeStale = 3
 
 	minStaleAfter = 30 * time.Second
-	maxStaleAfter = 15 * time.Minute
 
-	// Used until two messages have been seen and the real interval is known.
-	defaultStaleAfter = 5 * time.Minute
+	// Battery nodes report every 15 minutes, so the cap must sit well above that.
+	maxStaleAfter = time.Hour
+
+	// Used until two messages have been seen and the real interval is known:
+	// 3 missed messages of a 15-minute node.
+	defaultStaleAfter = 45 * time.Minute
 )
 
 // StaleAfter is how long a node may stay quiet before its reading is treated as old.
