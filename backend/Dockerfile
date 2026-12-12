@@ -4,6 +4,9 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+# One compile job at a time: two parallel compiles of the large dependencies ran a 1 GB
+# server out of memory and made the build take hours.
+ENV GOFLAGS=-p=1
 RUN CGO_ENABLED=0 go build -o /out/api ./cmd/api \
  && CGO_ENABLED=0 go build -o /out/create-admin ./cmd/create-admin \
  && CGO_ENABLED=0 GOBIN=/out go install github.com/pressly/goose/v3/cmd/goose@v3.28.0

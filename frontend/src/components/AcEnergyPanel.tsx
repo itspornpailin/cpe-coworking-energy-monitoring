@@ -10,7 +10,18 @@ import type {
 } from "react";
 
 import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+
+import {
   getAcEnergy,
+  getAcEnergyHistory,
   setAcSpecs,
 } from "../api/acEnergy";
 
@@ -20,6 +31,7 @@ import type {
 
 import type {
   AcEnergy,
+  AcEnergyHistory,
   AcUnitEnergy,
 } from "../types/acEnergy";
 
@@ -55,6 +67,13 @@ const COPY = {
     note:
       "Estimated from each air conditioner's rating and how long it was ON. This is not a meter reading. It counts up to the last full hour.",
     total: "Estimated total",
+    chartTitle: "Estimated electricity over time",
+    perHour: "kWh per hour",
+    perDay: "kWh per day",
+    noRatings:
+      "Enter each air conditioner's rating (Edit rating, below) to see this graph.",
+    chartEmpty: "No air conditioner was ON in this period.",
+    chartLabel: (unit: string) => `Bar chart of estimated electricity, ${unit}.`,
     missing: (count: number) =>
       `Not in the total: ${count} without a rating.`,
     roomTemp: (value: string) =>
@@ -96,6 +115,13 @@ const COPY = {
     note:
       "ประมาณจากพิกัดของเครื่องปรับอากาศและเวลาที่เปิด ไม่ใช่ค่าจากมิเตอร์ นับถึงชั่วโมงเต็มล่าสุด",
     total: "รวมโดยประมาณ",
+    chartTitle: "ไฟฟ้าโดยประมาณตามช่วงเวลา",
+    perHour: "kWh ต่อชั่วโมง",
+    perDay: "kWh ต่อวัน",
+    noRatings:
+      "กรอกพิกัดของเครื่องปรับอากาศแต่ละเครื่อง (แก้ไขพิกัด ด้านล่าง) เพื่อดูกราฟนี้",
+    chartEmpty: "ไม่มีเครื่องปรับอากาศเปิดในช่วงเวลานี้",
+    chartLabel: (unit: string) => `กราฟแท่งไฟฟ้าโดยประมาณ ${unit}`,
     missing: (count: number) =>
       `ไม่รวมอยู่ในยอด: ${count} เครื่องที่ยังไม่มีพิกัด`,
     roomTemp: (value: string) =>
@@ -179,6 +205,7 @@ export function AcEnergyPanel({
       },
     [rawData, labels],
   );
+  const [history, setHistory] = useState<AcEnergyHistory | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -202,9 +229,20 @@ export function AcEnergyPanel({
         });
     };
 
-    load();
+    // A missing graph never hides the table: its failure is not an error banner.
+    const loadHistory = () => {
+      getAcEnergyHistory(hours, controller.signal)
+        .then(setHistory)
+        .catch(() => undefined);
+    };
 
-    const timer = window.setInterval(load, REFRESH_MS);
+    load();
+    loadHistory();
+
+    const timer = window.setInterval(() => {
+      load();
+      loadHistory();
+    }, REFRESH_MS);
 
     return () => {
       controller.abort();
@@ -313,6 +351,75 @@ export function AcEnergyPanel({
             <p className="energy-note energy-warning">
               {copy.missing(missing)}
             </p>
+          )}
+
+          {history !== null && (
+            <div className="energy-graph">
+              <h3>
+                {copy.chartTitle}{" "}
+                <span>
+                  ({history.bucket === "day" ? copy.perDay : copy.perHour})
+                </span>
+              </h3>
+
+              {history.points.every((point) => point.kwh === 0) ? (
+                <p className="energy-note">
+                  {missing === data.units.length ? copy.noRatings : copy.chartEmpty}
+                </p>
+              ) : (
+                <div
+                  className="energy-chart"
+                  role="img"
+                  aria-label={copy.chartLabel(
+                    history.bucket === "day" ? copy.perDay : copy.perHour,
+                  )}
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={history.points.map((point) => ({
+                        t: Date.parse(point.at),
+                        kwh: Number(point.kwh.toFixed(2)),
+                      }))}
+                      margin={{ top: 8, right: 12, bottom: 0, left: -8 }}
+                    >
+                      <CartesianGrid vertical={false} />
+
+                      <XAxis
+                        dataKey="t"
+                        minTickGap={28}
+                        tickFormatter={(t: number) =>
+                          history.bucket === "day"
+                            ? new Intl.DateTimeFormat(
+                                language === "th" ? "th-TH" : "en-GB",
+                                { weekday: "short", day: "numeric" },
+                              ).format(t)
+                            : new Intl.DateTimeFormat(
+                                language === "th" ? "th-TH" : "en-GB",
+                                { hour: "2-digit", minute: "2-digit" },
+                              ).format(t)
+                        }
+                      />
+
+                      <YAxis />
+
+                      <Tooltip
+                        labelFormatter={(t) =>
+                          new Intl.DateTimeFormat(
+                            language === "th" ? "th-TH" : "en-GB",
+                            history.bucket === "day"
+                              ? { weekday: "short", day: "numeric", month: "short" }
+                              : { weekday: "short", hour: "2-digit", minute: "2-digit" },
+                          ).format(Number(t))
+                        }
+                        formatter={(value) => [`${value} kWh`, copy.energy]}
+                      />
+
+                      <Bar dataKey="kwh" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
           )}
 
           <p className="energy-note">{copy.roomTemp(roomTemperature)}</p>

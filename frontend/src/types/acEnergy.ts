@@ -32,3 +32,13 @@ export interface AcEnergy {
   totalKwh: number;
   units: AcUnitEnergy[];
 }
+
+// GET /ac-energy-history (admin): estimated kWh of all rated air conditioners, per hour or per day.
+export interface AcEnergyHistory {
+  hours: number;
+  bucket: "hour" | "day";
+  points: {
+    at: string;
+    kwh: number;
+  }[];
+}

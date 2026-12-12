@@ -21,6 +21,10 @@ import (
 	"syscall"
 	"time"
 
+	// Time-zone data inside the binary, so TZ works in the slim Docker image:
+	// the people count resets at local midnight.
+	_ "time/tzdata"
+
 	"github.com/itspornpailin/cpe-coworking-energy-monitoring/backend/internal/config"
 	"github.com/itspornpailin/cpe-coworking-energy-monitoring/backend/internal/database"
 	"github.com/itspornpailin/cpe-coworking-energy-monitoring/backend/internal/ingest"

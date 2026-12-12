@@ -70,4 +70,51 @@ func TestRecordDoorKeepsTheRoomCount(t *testing.T) {
 	if err := s.RecordDoor(ctx, "door_unknown", "IN", time.Now()); err == nil {
 		t.Error("unregistered door accepted")
 	}
+
+	var lastAfter int
+	if err := db.QueryRow(ctx,
+		"SELECT count_after FROM occupancy_events ORDER BY id DESC LIMIT 1").Scan(&lastAfter); err != nil {
+		t.Fatal(err)
+	}
+	if lastAfter != 1 {
+		t.Errorf("last event count_after %d, want 1", lastAfter)
+	}
+
+	resetEvents := func() int {
+		var n int
+		if err := db.QueryRow(ctx, `
+SELECT COUNT(*) FROM occupancy_events
+WHERE event_type = 'manual_adjustment' AND node_id IS NULL AND count_after = 0`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := resetEvents()
+
+	// Someone still counted from yesterday: the next day starts at 0.
+	if _, err := db.Exec(ctx,
+		"UPDATE room_occupancy SET updated_at = NOW() - INTERVAL '1 day'"); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.ResetOccupancyIfNewDay(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	var count int
+	if err := db.QueryRow(ctx, "SELECT current_count FROM room_occupancy").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Errorf("count after the new-day reset %d, want 0", count)
+	}
+
+	// Running it again the same day changes nothing.
+	if err := s.ResetOccupancyIfNewDay(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	if added := resetEvents() - before; added != 1 {
+		t.Errorf("%d reset events stored, want 1", added)
+	}
 }

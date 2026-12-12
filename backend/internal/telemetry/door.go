@@ -5,9 +5,12 @@ package telemetry
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/itspornpailin/cpe-coworking-energy-monitoring/backend/internal/domain"
 )
@@ -57,21 +60,75 @@ SELECT EXISTS (
 		return fmt.Errorf("unregistered door node %q", nodeID)
 	}
 
-	if _, err := tx.Exec(ctx, `
-INSERT INTO occupancy_events (node_id, event_type, delta, measured_at)
-VALUES ($1, $2, $3, $4);`,
-		nodeID, string(eventType), delta, normalizeTime(measuredAt),
-	); err != nil {
+	// A crossing just after midnight must not add to yesterday's count.
+	if err := resetIfNewDay(ctx, tx, time.Now()); err != nil {
+		return err
+	}
+
+	var countAfter int
+
+	if err := tx.QueryRow(ctx, `
+UPDATE room_occupancy
+SET current_count = GREATEST(0, current_count + $1), updated_at = NOW()
+RETURNING current_count;`,
+		delta,
+	).Scan(&countAfter); err != nil {
 		return err
 	}
 
 	if _, err := tx.Exec(ctx, `
-UPDATE room_occupancy
-SET current_count = GREATEST(0, current_count + $1), updated_at = NOW();`,
-		delta,
+INSERT INTO occupancy_events (node_id, event_type, delta, count_after, measured_at)
+VALUES ($1, $2, $3, $4, $5);`,
+		nodeID, string(eventType), delta, countAfter, normalizeTime(measuredAt),
 	); err != nil {
 		return err
 	}
 
 	return tx.Commit(ctx)
+}
+
+// ResetOccupancyIfNewDay sets the count to 0 once a new day has started (server time).
+// Door counters drift: a missed or doubled crossing stays in the count until it is reset,
+// so people-counting systems reset every day, by default at midnight.
+func (s *Store) ResetOccupancyIfNewDay(ctx context.Context, now time.Time) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if err := resetIfNewDay(ctx, tx, now); err != nil {
+		return err
+	}
+
+	return tx.Commit(ctx)
+}
+
+// resetIfNewDay stores the reset as a door-less manual_adjustment at midnight, so the
+// graph drops to 0 there. It does nothing when the count already changed today or is 0.
+func resetIfNewDay(ctx context.Context, tx pgx.Tx, now time.Time) error {
+	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+
+	var count int
+
+	err := tx.QueryRow(ctx, `
+SELECT current_count FROM room_occupancy
+WHERE updated_at < $1 AND current_count > 0
+FOR UPDATE;`, midnight).Scan(&count)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	if _, err := tx.Exec(ctx, `
+INSERT INTO occupancy_events (node_id, event_type, delta, count_after, measured_at, received_at)
+VALUES (NULL, 'manual_adjustment', $1, 0, $2, $2);`, -count, midnight); err != nil {
+		return err
+	}
+
+	_, err = tx.Exec(ctx, `UPDATE room_occupancy SET current_count = 0, updated_at = $1;`, midnight)
+
+	return err
 }
