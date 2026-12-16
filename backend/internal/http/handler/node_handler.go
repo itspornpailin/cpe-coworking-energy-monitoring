@@ -248,7 +248,7 @@ func (h *NodeHandler) SetPosition(w http.ResponseWriter, r *http.Request) {
 	tag, err := h.db.Exec(r.Context(), `
 UPDATE sensor_nodes
 SET x_pos = $2, y_pos = $3, updated_at = NOW()
-WHERE node_id = $1 AND node_type IN ('environment', 'ac');`,
+WHERE node_id = $1 AND node_type IN ('environment', 'ac', 'door');`,
 		nodeID, req.X, req.Y)
 	if err != nil {
 		writeLightingError(w, http.StatusInternalServerError, "unable to update node")

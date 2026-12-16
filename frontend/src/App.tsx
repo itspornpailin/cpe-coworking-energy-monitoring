@@ -553,6 +553,15 @@ function App() {
       ),
     );
 
+    setOccupancy((current) =>
+      current && {
+        ...current,
+        doors: current.doors.map((door) =>
+          door.nodeId === nodeId ? { ...door, x, y } : door,
+        ),
+      },
+    );
+
     try {
       await setNodePosition(
         nodeId,
@@ -688,19 +697,14 @@ function App() {
             {translations[language].status.offline}
           </p>
         ) : (
-          <p className="status-strip">
-            {/* The sensor count is for admins; guests only see how busy the room is. */}
-            {isAdmin && environmentNodes.length > 0 && (
-              <>
-                {translations[language].status.reporting}:{" "}
-                {environmentNodes.filter((node) => !node.stale).length} /{" "}
-                {environmentNodes.length}
-                {occupancy && " · "}
-              </>
-            )}
-            {occupancy &&
-              `${translations[language].status.people}: ${occupancy.count}`}
-          </p>
+          // The sensor count is for admins; the people count sits on the map card.
+          isAdmin && environmentNodes.length > 0 && (
+            <p className="status-strip">
+              {translations[language].status.reporting}:{" "}
+              {environmentNodes.filter((node) => !node.stale).length} /{" "}
+              {environmentNodes.length}
+            </p>
+          )
         )}
 
         <div className="digital-twin-layout">
