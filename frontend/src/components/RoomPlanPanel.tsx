@@ -131,7 +131,7 @@ type Spot = {
   y: number;
 };
 
-// Centres of the 7 AC shapes drawn in cpe-coworkingAC.svg.
+// Centres of the 7 AC shapes drawn in CPECo-workingSpaceAC.svg.
 // shortcut: an AC without a saved position takes the next shape no other AC sits on,
 // in node-id order (with no free shape it is not drawn); an admin drags it onto the
 // right one with "Move sensors".
@@ -147,8 +147,8 @@ const AC_SPOTS: [number, number][] = [
 
 // Brightness shows where the lights are, Temperature where the air conditioners are.
 const ROOM_PLAN_URLS = {
-  lux: `${import.meta.env.BASE_URL}roomplan/cpe-coworkingLights.svg`,
-  temperature: `${import.meta.env.BASE_URL}roomplan/cpe-coworkingAC.svg`,
+  lux: `${import.meta.env.BASE_URL}roomplan/CPECo-workingSpaceLights.drawio.svg`,
+  temperature: `${import.meta.env.BASE_URL}roomplan/CPECo-workingSpaceAC.svg`,
 };
 
 const COPY = {
