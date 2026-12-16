@@ -44,6 +44,7 @@ import type {
 } from "../types/environment";
 
 import type { Occupancy } from "../types/occupancy";
+import { translations } from "../i18n/translations";
 
 import {
   LUX_SCALE,
@@ -437,6 +438,14 @@ export function RoomPlanPanel({
           : { ...unit, x: spot[0], y: spot[1] };
       })
       .filter((unit) => unit !== null);
+
+  const placedDoors = (occupancy?.doors ?? []).flatMap((door) =>
+    door.x === null || door.y === null
+      ? []
+      : drag?.id === door.nodeId
+        ? [{ ...door, x: drag.x, y: drag.y }]
+        : [{ ...door, x: door.x, y: door.y }],
+  );
 
   const zoneColor =
     zoneColors(zones);
@@ -911,6 +920,14 @@ export function RoomPlanPanel({
                 : copy.moveOn}
             </button>
           )}
+
+          {/* Read-only: flat square label, so it is not mistaken for a button. */}
+          {occupancy && (
+            <p className="plan-occupancy">
+              {translations[language].status.people}:{" "}
+              <strong>{occupancy.count}</strong>
+            </p>
+          )}
         </div>
 
         {(picking || editing) && (
@@ -1276,20 +1293,39 @@ export function RoomPlanPanel({
                   );
                 })}
               {/* People counters on the two doors: smaller than the sensor dots (r 8). */}
-              {occupancy?.doors.map((door) =>
-                door.x === null || door.y === null ? null : (
-                  <g
-                    key={door.nodeId}
-                    className="plan-door"
-                    transform={`translate(${door.x} ${door.y})`}
-                    role="img"
-                    aria-label={copy.doorKey(door.name)}
-                  >
-                    <title>{copy.doorKey(door.name)}</title>
-                    <circle className="plan-door-dot" r="4.5" />
-                  </g>
-                ),
-              )}
+              {placedDoors.map((door) => (
+                <g
+                  key={door.nodeId}
+                  className={
+                    editing?.selectedId === door.nodeId
+                      ? "plan-door is-selected"
+                      : "plan-door"
+                  }
+                  transform={`translate(${door.x} ${door.y})`}
+                  tabIndex={editing ? 0 : undefined}
+                  role="img"
+                  aria-label={copy.doorKey(door.name)}
+                  onClick={(event) => event.stopPropagation()}
+                  onPointerDown={(event) =>
+                    handleNodePointerDown(event, door)
+                  }
+                  onPointerMove={(event) =>
+                    handleNodePointerMove(event, door)
+                  }
+                  onPointerUp={() => handleNodePointerUp(door)}
+                  onPointerCancel={() => setDrag(null)}
+                  onKeyDown={
+                    editing
+                      ? (event) => handleNodeKeyDown(event, door)
+                      : undefined
+                  }
+                >
+                  <title>{copy.doorKey(door.name)}</title>
+                  {/* The dot is too small to grab; this widens the target while moving. */}
+                  {editing && <circle r="14" fill="transparent" />}
+                  <circle className="plan-door-dot" r="4.5" />
+                </g>
+              ))}
             </svg>
           )}
 

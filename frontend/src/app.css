@@ -324,7 +324,6 @@ input[type="checkbox"] {
   gap: 6px;
   width: 10.5rem;
   min-height: 34px;
-  margin-left: auto;
   padding: 6px 14px;
   border: 2px solid var(--accent);
   border-radius: 999px;
@@ -343,9 +342,26 @@ input[type="checkbox"] {
 
 .plan-move-toggle[aria-pressed="true"]:hover { background: var(--accent-hover); }
 
+/* Information, not a control: square, borderless, no hover, unlike the pill buttons beside it. */
+.plan-occupancy {
+  margin: 0 0 0 auto;
+  padding: 6px 12px;
+  border-radius: 4px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 0.875rem;
+  cursor: default;
+}
+
+.plan-occupancy strong {
+  margin-left: 2px;
+  color: var(--text);
+  font-size: 1rem;
+}
+
 @media (max-width: 640px) {
   .plan-toolbar .plan-layers { flex: 1 1 100%; }
-  .plan-move-toggle { width: 100%; margin-left: 0; }
+  .plan-move-toggle { width: 100%; }
 }
 
 .plan-heat-image {
@@ -1363,6 +1379,18 @@ input[type="checkbox"] {
   stroke-width: 2;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 55%));
 }
+
+.plan-door { outline: none; }
+
+.plan-door:focus-visible .plan-door-dot,
+.plan-door.is-selected .plan-door-dot { stroke: #12301f; stroke-width: 4; }
+
+.room-plan-svg.is-editing .plan-door {
+  cursor: grab;
+  touch-action: none;
+}
+
+.room-plan-svg.is-editing .plan-door:active { cursor: grabbing; }
 
 /* Electricity graph (admin). */
 .energy-graph h3 { margin: 0 0 6px; font-size: 1rem; }
