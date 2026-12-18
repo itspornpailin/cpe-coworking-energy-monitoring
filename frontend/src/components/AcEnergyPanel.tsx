@@ -101,7 +101,7 @@ const COPY = {
     how: "How it is calculated",
     formula:
       "kWh = capacity ÷ (SEER × (1 − M)^age) × ON hours ÷ 1000. M is 0.01 if serviced yearly and 0.03 if not. Age is only used when the year is entered.",
-    none: "No air conditioner sensor has reported yet.",
+    none: "No vibration sensor has reported yet.",
     loading: "Loading…",
     loadFailed: "The estimate could not be loaded.",
     saveFailed: "The rating was not saved.",
@@ -149,7 +149,7 @@ const COPY = {
     how: "วิธีคำนวณ",
     formula:
       "kWh = ขนาดทำความเย็น ÷ (SEER × (1 − M)^อายุ) × ชั่วโมงที่เปิด ÷ 1000 โดย M = 0.01 ถ้าบำรุงรักษาทุกปี และ 0.03 ถ้าไม่ ใช้อายุเมื่อกรอกปีที่ติดตั้งเท่านั้น",
-    none: "ยังไม่มีเซนเซอร์เครื่องปรับอากาศส่งข้อมูล",
+    none: "ยังไม่มีเซนเซอร์วัดการสั่นสะเทือนส่งข้อมูล",
     loading: "กำลังโหลด…",
     loadFailed: "โหลดค่าประมาณไม่ได้",
     saveFailed: "บันทึกพิกัดไม่สำเร็จ",
