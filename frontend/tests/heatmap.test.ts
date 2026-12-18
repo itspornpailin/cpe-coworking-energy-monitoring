@@ -5,7 +5,6 @@ import { test } from "node:test";
 import {
   LUX_SCALE,
   TEMPERATURE_SCALE,
-  adaptiveScale,
   colorFor,
   gradientCss,
   interpolate,
@@ -82,20 +81,9 @@ test("brighter always looks lighter, from warm grey to yellow", () => {
   assert.ok(r > 200 && g > 200 && b < 130, "the top is yellow");
 });
 
-test("a temperature scale zooms in on the measured range", () => {
-  const scale = adaptiveScale(TEMPERATURE_SCALE, [27.9, 29.1], 4);
-
-  // 1.2 degrees measured, but the range is never narrower than 4 degrees.
-  assert.equal(scale.max - scale.min >= 4, true);
-  assert.ok(scale.min <= 27.9 && scale.max >= 29.1);
-  assert.equal(scale.stops, TEMPERATURE_SCALE.stops);
-
-  // A wide spread is kept as is (rounded outwards to half degrees).
-  const wide = adaptiveScale(TEMPERATURE_SCALE, [20.2, 31.1], 4);
-  assert.deepEqual([wide.min, wide.max], [20, 31.5]);
-
-  // No measurements: nothing to zoom on.
-  assert.equal(adaptiveScale(TEMPERATURE_SCALE, [], 4), TEMPERATURE_SCALE);
+test("the temperature scale is fixed, with yellow at 26 °C", () => {
+  assert.deepEqual([TEMPERATURE_SCALE.min, TEMPERATURE_SCALE.max], [20, 32]);
+  assert.deepEqual(colorFor(TEMPERATURE_SCALE, 26), TEMPERATURE_SCALE.stops[2][1]);
 });
 
 test("the legend gradient lists every stop", () => {

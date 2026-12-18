@@ -46,10 +46,13 @@ export const LUX_SCALE: ColorScale = {
   ],
 };
 
-// Temperature: blue (cool) to red (hot).
+// Temperature: blue (cool) to red (hot). The scale is fixed, so a colour always means
+// the same temperature. The yellow middle is 26 °C, the air-conditioner target Thai
+// public offices were told to use in 2026; blue below 20 °C is over-cooled, red at
+// 32 °C is hot.
 export const TEMPERATURE_SCALE: ColorScale = {
-  min: 22,
-  max: 34,
+  min: 20,
+  max: 32,
   stops: [
     [0, [44, 123, 182]],
     [0.25, [171, 217, 233]],
@@ -58,31 +61,6 @@ export const TEMPERATURE_SCALE: ColorScale = {
     [1, [215, 25, 28]],
   ],
 };
-
-// Narrows a scale to the values actually measured, so small differences across the
-// room are visible. The range is at least `minSpan` wide, centred on the measurements
-// and rounded outwards to whole half-units. With no values the scale is unchanged.
-export function adaptiveScale(
-  base: ColorScale,
-  values: readonly number[],
-  minSpan: number,
-): ColorScale {
-  if (values.length === 0) {
-    return base;
-  }
-
-  const low = Math.min(...values);
-  const high = Math.max(...values);
-
-  const span = Math.max(high - low, minSpan);
-  const centre = (low + high) / 2;
-
-  return {
-    ...base,
-    min: Math.floor((centre - span / 2) * 2) / 2,
-    max: Math.ceil((centre + span / 2) * 2) / 2,
-  };
-}
 
 // How far (in drawing units) a sensor's influence is softened. Without it the
 // field would show sharp spikes right at each sensor.

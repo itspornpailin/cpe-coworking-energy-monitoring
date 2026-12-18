@@ -49,7 +49,6 @@ import { translations } from "../i18n/translations";
 import {
   LUX_SCALE,
   TEMPERATURE_SCALE,
-  adaptiveScale,
   gradientCss,
   renderHeatmapCached,
 } from "../lib/heatmap";
@@ -555,18 +554,10 @@ export function RoomPlanPanel({
       },
     );
 
-  // Brightness keeps a fixed scale (500 lx looks the same all day). Temperature zooms
-  // in on the range actually measured, so a 1-2 degree difference across the room shows.
+  // Both layers use a fixed scale, so a colour always means the same value.
   const heatScale =
     layer === "temperature"
-      ? adaptiveScale(
-          TEMPERATURE_SCALE,
-          heatPoints.map(
-            (point) =>
-              point.value,
-          ),
-          4,
-        )
+      ? TEMPERATURE_SCALE
       : LUX_SCALE;
 
   const heatUrl =
