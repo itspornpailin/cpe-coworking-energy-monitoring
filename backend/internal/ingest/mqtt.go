@@ -233,6 +233,8 @@ func (s *Subscriber) handleEnvironment(
 	)
 	defer cancel()
 
+	log.Printf("MQTT message on %s", message.Topic())
+
 	var payload envPayload
 
 	if err := json.Unmarshal(
@@ -306,6 +308,8 @@ func (s *Subscriber) handleAC(
 		5*time.Second,
 	)
 	defer cancel()
+
+	log.Printf("MQTT message on %s", message.Topic())
 
 	var payload acPayload
 

@@ -6,6 +6,43 @@ import (
 	"time"
 )
 
+func TestRestoreKeepsSavedTimeAndSkipsLiveNodes(t *testing.T) {
+	s := NewStore(nil, time.Minute)
+	now := time.Now()
+	temp := 27.5
+	lux := 300.0
+
+	s.live["already_live"] = LiveReading{NodeID: "already_live", ReceivedAt: now}
+
+	got := s.restore([]savedReading{
+		{nodeID: "desk_01", recordedAt: now.Add(-10 * time.Minute), temperatureC: &temp, lightLux: &lux},
+		{nodeID: "desk_02", recordedAt: now.Add(-3 * time.Hour), temperatureC: &temp},
+		{nodeID: "desk_03", recordedAt: now.Add(time.Hour), temperatureC: &temp},
+		{nodeID: "already_live", recordedAt: now.Add(-10 * time.Minute), temperatureC: &temp},
+	}, now)
+
+	if got != 3 {
+		t.Fatalf("restored %d nodes, want 3", got)
+	}
+
+	fresh, ok := s.Get("desk_01")
+	if !ok || IsStale(fresh, now) || fresh.TemperatureC == nil || *fresh.TemperatureC != 27.5 {
+		t.Errorf("a 10-minute-old reading must come back as fresh data: %+v", fresh)
+	}
+
+	if old, _ := s.Get("desk_02"); !IsStale(old, now) {
+		t.Error("a 3-hour-old reading must stay stale after restore")
+	}
+
+	if future, _ := s.Get("desk_03"); future.ReceivedAt.After(now) {
+		t.Error("a saved time in the future must be clamped to now")
+	}
+
+	if live, _ := s.Get("already_live"); live.TemperatureC != nil {
+		t.Error("a node that already sent a message must not be overwritten")
+	}
+}
+
 func TestSmoothInterval(t *testing.T) {
 	if got := smoothInterval(0, 10*time.Second); got != 10*time.Second {
 		t.Errorf("first gap should be used as is, got %v", got)
