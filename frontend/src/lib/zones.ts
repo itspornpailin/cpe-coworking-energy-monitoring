@@ -1,8 +1,6 @@
 // How a zone looks everywhere (map, legend, sidebar, sensor picker), so people can
 // match them by colour.
 
-import type { Language } from "../i18n/translations";
-
 // White text reads on all of them (at least 4.5:1). Yellow and greys are left out
 // because the brightness map uses those.
 export const ZONE_COLORS = [
@@ -29,15 +27,4 @@ export function zoneColors(
       .sort((a, b) => a - b)
       .map((areaId, index) => [areaId, ZONE_COLORS[index % ZONE_COLORS.length]]),
   );
-}
-
-// The starting zones are called "Zone A" in the database and are translated.
-// A name an admin typed is shown as typed.
-export function zoneDisplayName(
-  zone: { name: string },
-  language: Language,
-): string {
-  const starting = /^Zone ([A-Z])$/.exec(zone.name);
-
-  return language === "th" && starting ? `โซน ${starting[1]}` : zone.name;
 }

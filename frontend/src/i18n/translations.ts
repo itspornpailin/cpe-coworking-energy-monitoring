@@ -9,7 +9,7 @@ export type Theme =
 export const translations = {
   en: {
     status: {
-      reporting: "Sensors reporting",
+      reporting: "Sensor nodes reporting",
       people: "People in the room",
       offline:
         "Cannot reach the server. The values on this page may be missing or out of date.",
@@ -137,7 +137,7 @@ export const translations = {
 
   th: {
     status: {
-      reporting: "เซนเซอร์ที่ส่งข้อมูล",
+      reporting: "โหนดเซนเซอร์ที่ส่งข้อมูล",
       people: "คนในห้อง",
       offline:
         "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ค่าบนหน้านี้อาจไม่แสดงหรือไม่เป็นปัจจุบัน",

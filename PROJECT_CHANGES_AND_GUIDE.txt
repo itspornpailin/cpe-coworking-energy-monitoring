@@ -1,0 +1,386 @@
+CPE CO-WORKING ENERGY MONITORING - CHANGES, HOW TO RUN, AND DEFENCE NOTES
+Written: 2026-11-25. Updated: 2026-11-28 (semester 2 feedback).
+Branch this describes: main (everything was merged into main on 2026-11-28).
+
+This file is plain notes. It is not committed to git. Nothing in it contains a password.
+
+
+=====================================================================
+PART 1. WHAT WAS CHANGED (LATEST VERSION)
+=====================================================================
+
+Goal: make the web dashboard (Go backend, React + TypeScript frontend, PostgreSQL)
+match the project report and slides: divided zones on the 2D room plan, admin control of
+which sensor belongs to which zone, lux and temperature heat maps, and an electricity
+estimate for the lighting circuits.
+
+Seven feature branches were built, each on top of the previous one, starting from
+feat/live-sensor-imp. Merge or open pull requests in this order:
+
+1. feat/node-positions-admin-api
+   - Migration 00011 adds x_pos and y_pos to sensor_nodes. Positions use the room
+     drawing's own coordinate space, 870 wide by 496 high.
+   - Public GET /environment-nodes (every node with position, zone, latest values, stale flag).
+   - Admin-only PUT /admin/nodes/{id}/zone and PUT /admin/nodes/{id}/position.
+   - Admin-only POST /admin/zones, PATCH /admin/zones/{id}, DELETE /admin/zones/{id}.
+   - PUT was added to the allowed CORS methods.
+
+2. feat/mock-sensor-generator
+   - Package backend/internal/mocksensors: 7 fake nodes named demo_env_01 ... demo_env_07,
+     placed at the 7 pink circles on the room drawing.
+   - Switched on with MOCK_SENSORS=true. It is refused unless APP_ENV=development.
+   - MOCK_SENSOR_HOUR pretends it is a chosen hour (0-23), so the demo shows daylight at night.
+   - The last demo node goes silent for 7 minutes in every 20, so the "no recent data"
+     state can be seen.
+
+3. feat/zone-map-overlay
+   - The room plan is one SVG: the drawing as an image plus overlays on top.
+   - Every spot of the floor is coloured by the zone of its nearest sensor. This is a
+     Voronoi split: the file frontend/src/lib/roomGeometry.ts (nearestSiteCells).
+   - ROOM_OUTLINE in the same file is the floor shape, traced by hand from the drawing.
+   - The map frame's aspect ratio changed to 870/496 to match the drawing.
+   - "npm test" runs Node's built-in test runner on frontend/tests/.
+
+4. feat/admin-node-assignment-ui
+   - Admin editor (SensorEditor.tsx, api/admin.ts): choose a zone for each sensor from a
+     dropdown, add / rename / delete zones, remove a sensor from the plan.
+   - "Move sensors on the map": drag a marker, or click a marker and use the arrow keys
+     (each key press moves 5 drawing units; Shift moves 20), or click to place.
+   - Zone colours follow the zone id, so colours do not jump when a zone is added.
+
+5. feat/raw-reading-storage
+   - Migration 00012 creates environment_readings (raw readings).
+   - A node's reading is saved at most once per READING_SAVE_INTERVAL (default 1 minute).
+     Live dashboard values still use every message.
+   - "Stale" (no recent data) is no longer a fixed 5 minutes. A node counts as silent after
+     3 missed messages, based on that node's own smoothed message interval (at least 30 s,
+     at most 15 min; 5 min until the interval is known). Code: telemetry.IsStale.
+   - Public GET /environment-history with bucket, from and to parameters. Allowed buckets:
+     1m, 5m, 15m, 30m, 1h, 6h, 1d. Default is the last 24 hours in 5-minute windows.
+   - The AC path and the old sensor_hourly_logs table are unchanged.
+
+6. feat/lux-temp-heat-maps
+   - A layer switch on the map: Zones, Brightness, Temperature.
+   - Heat maps blend the sensor values over the floor using inverse-distance weighting
+     (frontend/src/lib/heatmap.ts), softened by 35 drawing units so no sensor makes a sharp spike.
+   - The lux scale is fixed (0 to 1000). The temperature scale zooms to the measured range,
+     with at least a 4 degree C span.
+   - A heat map needs at least 2 sensors that have a position and recent data.
+
+7. feat/lighting-energy-estimate
+   - Migration 00013 creates lighting_circuits, lighting_circuit_nodes and
+     lighting_state_events. Circuits come from the LP panelboard schedule (dated
+     10/12/2568): LP-1 800 VA, LP-3 600 VA, LP-5 1400 VA, LP-7 800 VA, LP-9 1100 VA.
+     The sockets (2, 4, 6, 8, 10, D001, D002) are not part of the estimate.
+   - Package backend/internal/lighting: works out ON / OFF / unknown for each circuit from the
+     average lux of the sensors assigned to it, records every change, and turns ON time
+     into kWh.
+   - Admin-only GET /lighting-circuits and GET /lighting-energy.
+   - Admin-only PATCH /admin/lighting-circuits/{id} (thresholds, rated VA, power factor)
+     and PUT /admin/lighting-circuits/{id}/nodes (which sensors belong to the circuit).
+   - Panel "Lighting and electricity estimate" (LightingEnergyPanel.tsx): last 24 hours or
+     7 days, estimated kWh in total and per circuit.
+
+Then (committed): the electricity estimate became admin-only (guests get HTTP 401).
+
+---------------------------------------------------------------------
+SEMESTER 2 FEEDBACK CHANGES (2026-11-28)
+---------------------------------------------------------------------
+These replace parts of branches 3, 6 and 7 above.
+
+1. Brightness colours now run warm grey -> butter yellow, always getting lighter, so they
+   cannot be read as temperature. Still 0 to 1000 lux with the 500 lux mark.
+2. The separate Zones tab is gone. Brightness and Temperature both show thin white zone
+   borders with a coloured name tag per zone, a zone colour legend, units on every sensor value
+   and on the scale, and red hatching on a too-dark zone.
+3. Each zone has one colour, used for the sidebar name badge, the map name tag, the sensor dot
+   and the legend (frontend/src/lib/zones.ts). Zone names an admin types are now shown as
+   typed (before, the sidebar replaced them with a name made from the zone code).
+4. Admin: click a sensor on the map; a popup beside it (a bottom sheet on phones) lists the
+   zones. The list at the bottom of the page still works.
+5. The lighting electricity estimate was removed (code and routes) and replaced by an air
+   conditioner estimate. Migration 00013 and its tables stay in the database, unused.
+   - Migration 00014 creates ac_specs (brand, capacity BTU/h, SEER, year installed,
+     serviced yearly) per air conditioner node.
+   - Admin-only GET /ac-energy?hours=24 and PUT /admin/ac-units/{nodeID}.
+   - Panel "Air conditioner electricity estimate" (AcEnergyPanel.tsx).
+   - Mock sensors now include 7 air conditioners (demo_ac_01 ... demo_ac_07).
+   - Fixed an older bug: air conditioner nodes always counted as silent.
+
+---------------------------------------------------------------------
+THE ENERGY FORMULA AND THE THEORY BEHIND IT
+---------------------------------------------------------------------
+Method: rated efficiency x measured ON time. No electricity meter is needed.
+
+   (1) Energy = power x time                       E = P x t
+   (2) Power while ON = capacity / efficiency      P (W) = Q (BTU/h) / SEER (BTU/h per W)
+   (3) Efficiency drops with age                   SEER_now = SEER_label x (1 - M)^age
+   (4) Per unit, in kWh                            E = P x ON hours / 1000
+   (5) Room total                                  sum of E over all air conditioners
+
+Together:  kWh = Q / (SEER x (1 - M)^age) x ON hours / 1000
+
+   Q      cooling capacity from the unit's label, in BTU/h.
+   SEER   seasonal energy efficiency ratio from the label. EGAT Label No.5 gives it in
+          BTU/h per W. If a label only has EER, type the EER in the SEER box and say so.
+   M      share of efficiency lost per year: 0.01 if serviced yearly, 0.03 if seldom or never.
+   age    current year minus year installed, at most 20. No year entered = no correction.
+
+Sources:
+   - Equation (3) and the M values: NREL, Building America House Simulation Protocols,
+     Hendron and Engebrecht, 2010, NREL/TP-550-49426, Equation 20 and Table 32.
+     https://www1.eere.energy.gov/buildings/publications/pdfs/building_america/house_simulation_revised.pdf
+   - SEER unit: EGAT Label No.5 air conditioner brief.
+     https://labelno5.egat.co.th/home/wp-content/uploads/2023/12/02_brief_ac.pdf
+   - Equations (1) and (4) are the definitions of energy and the kilowatt-hour.
+   - Equation (2) follows from the unit of SEER. Using it as the draw while ON is our
+     simplification, not a published method.
+
+Worked example (matches what the program calculated in testing):
+   18,000 BTU/h, SEER 15, installed 2021, serviced yearly, year 2026, ON 7.5 hours.
+   SEER_now = 15 x 0.99^5 = 14.26     P = 18000 / 14.26 = 1262 W     E = 9.46 kWh
+
+Why brand is not in the formula: no brand factor is needed. Brand and model are only for
+finding Q and SEER on the label or in the maker's catalogue.
+
+Why room temperature is not in the formula: it depends on the weather, people, doors and all
+7 units cooling the same room, so it cannot say how much power one unit draws. The panel
+shows it beside the estimate for context only.
+
+Assumptions to state in the report:
+   - The unit delivers its rated cooling the whole time it is ON. SEER is a test-season
+     average, so the real draw can differ, especially for inverter units at part load.
+   - The vibration ribbon senses air from the vent, which is the indoor fan, not the
+     compressor. Fan-only mode is counted as cooling, which overestimates.
+   - NREL's M values come from US central and room air conditioners. Using them for the
+     room's ceiling-suspended units is our assumption.
+   - ON/OFF comes from the sensor node's is_running field. The server does not turn
+     vibration_raw into ON/OFF, so the node's firmware must send is_running.
+   - ON time is saved when each hour ends. The running hour is not counted, and it is lost
+     if the API stops. If a node was silent for part of an hour, the share of ON messages it
+     did send is applied to the whole hour.
+
+Suggested check: put a clamp meter (or a plug-in meter, if the unit allows) on one unit for a
+few hours and compare. Report the difference. This has not been done.
+
+For the semester 1 report: it describes the lighting (LP circuit) method. Say that semester 2
+changed it, why (the lighting method was judged too complicated; air conditioners only, from
+vibration-sensor ON time), and replace the formula with the one above.
+
+Things that were NOT changed or built:
+   - MQTT topics and subscriptions (a teammate owns those).
+   - docs/api.md and docs/mqtt.md. They are now out of date (they still describe a schema
+     that migration 00010 removed). They were left alone on purpose.
+   - ON/OFF hardware and "suggest zones from data" were not built.
+
+Door people counting: this work had removed it; it is restored by migration 00015. The
+server listens on greenoffice/sensor/door/+ (MQTT_DOOR_TOPIC) for node_id, direction (IN or
+OUT) and timestamp from door_left and door_right, and keeps the room count in room_occupancy.
+No screen shows the count.
+
+=====================================================================
+PART 2. HOW TO RUN THE WEBSITE YOURSELF
+=====================================================================
+
+You need: Go, Node.js with npm, PostgreSQL, and the goose migration tool
+(go install github.com/pressly/goose/v3/cmd/goose@latest). Commands below work on
+Windows PowerShell and on Mac; where they differ, both are shown.
+
+Step 1. Create the settings file.
+   Copy backend/.env.example to backend/.env and fill in DATABASE_URL with your own
+   PostgreSQL password. The file is ignored by git, so the password is not committed.
+   frontend/.env should contain:  VITE_API_BASE_URL=http://localhost:8080/api/v1
+
+Step 2. Create the database (once).
+   Make a database called cpe_coworking in PostgreSQL (pgAdmin, or psql: CREATE DATABASE cpe_coworking;).
+
+Step 3. Apply the migrations (once, and again after pulling new ones).
+   From the project folder:
+      goose -dir backend/migrations postgres "YOUR_DATABASE_URL" up
+   Use the same URL as DATABASE_URL. "goose ... status" shows which migrations are applied.
+   The newest is 00015.
+
+Step 4. Create an admin user (once).
+   PowerShell, from the backend folder (use single quotes so a $ in the password is kept):
+      $env:ADMIN_USERNAME='yourname'; $env:ADMIN_PASSWORD='your password'; go run ./cmd/create-admin
+   Mac, from the backend folder:
+      ADMIN_USERNAME=yourname ADMIN_PASSWORD='your password' go run ./cmd/create-admin
+
+Step 5. Start the API (terminal 1), from the backend folder:
+      go run ./cmd/api
+   It reads backend/.env and listens on SERVER_PORT (8080). Check it:
+   http://localhost:8080/api/v1/health should answer "status":"ok".
+
+Step 6. Start the website (terminal 2), from the frontend folder:
+      npm install        (first time only)
+      npx vite --port 5199
+   Open http://localhost:5199 . The port you start Vite on MUST be the same as
+   FRONTEND_ORIGIN in backend/.env (now http://localhost:5199), or the browser blocks the
+   API calls (CORS) and the page stays empty.
+
+Step 7. Log in with the Login button (top right) to see the admin features.
+
+IMPORTANT TRAP: VITE_API_BASE_URL set in a terminal overrides frontend/.env. If you ever
+ran something like  $env:VITE_API_BASE_URL="http://localhost:8091/api/v1"  that value
+stays in that terminal window and every later "npx vite" there keeps using it, so the page
+talks to the wrong port and login fails. Clear it with:
+      Remove-Item Env:VITE_API_BASE_URL -ErrorAction SilentlyContinue
+(Mac: unset VITE_API_BASE_URL)
+
+Checks you can run any time:
+      cd backend  ; go test ./... ; go vet ./...
+      cd frontend ; npm test ; npx tsc -b ; npm run build
+   (npm run lint reports 2 older "set-state-in-effect" errors in App.tsx. They were there
+   before this work and were left alone.)
+
+What to try on the website:
+   - Guest: Brightness and Temperature on the map, both with zone borders; Area Conditions.
+   - Admin: click a sensor on the map, then a zone button: lux, colours and borders change.
+   - Admin: "Move sensors on the map": drag a marker; or click it and press the arrow keys.
+   - Admin: "Air conditioner electricity estimate": "Edit rating", enter BTU/h and SEER.
+     With mock sensors the first ON time appears after the current hour ends.
+   - Log out: the energy panel disappears.
+
+=====================================================================
+PART 3. WHAT YOU CAN CHANGE TO TRY THINGS
+=====================================================================
+
+All settings are in backend/.env. Restart the API after changing any of them.
+
+   APP_ENV=development        "production" turns on the Secure flag of the login cookie. With
+                              MOCK_SENSORS=true and any APP_ENV other than development the
+                              API refuses to start at all (it exits with an error).
+   SERVER_PORT=8080           Port of the API. If you change it, change VITE_API_BASE_URL too.
+   FRONTEND_ORIGIN            Exactly the address of the website (scheme + host + port).
+   DATABASE_URL               Which PostgreSQL database is used.
+   SESSION_TTL=8h             How long a login lasts.
+
+   MQTT_ENABLED               Change to true if you want to connect to MQTT (a real broker and
+                              real sensors). Then also set MQTT_BROKER_URL
+                              (tcp://localhost:1883), MQTT_CLIENT_ID, MQTT_ENV_TOPIC
+                              (greenoffice/sensor/env/+), MQTT_AC_TOPIC
+                              (greenoffice/sensor/ac/+), MQTT_USERNAME and MQTT_PASSWORD.
+                              The environment message is JSON with node_id, temperature_c,
+                              light_lux, humidity_percent and timestamp.
+                              Do not turn MQTT on together with MOCK_SENSORS unless you want
+                              both kinds of data on the screen at once.
+   MOCK_SENSORS=true          Fake readings from 7 demo room nodes and 7 demo air
+                              conditioners (no hardware needed). Only works
+                              when APP_ENV=development. Set to false for real use.
+   MOCK_SENSOR_INTERVAL       How often the fake nodes publish (5s now; 10s is the default).
+   MOCK_SENSOR_HOUR=13        Pretend it is this hour (0-23). 13 = midday, bright. Try 2 to
+                              see the room dark. Demo air conditioners 1-4 are ON from 9
+                              to 18, units 5-7 from 13 to 18.
+   READING_SAVE_INTERVAL      How often a node's reading is saved to the database (10s now;
+                              1m is the default; minimum 1s). Lower = more rows.
+   (LIGHTING_CHECK_INTERVAL and LIGHTING_CONFIRM_FOR are no longer used. Old lines in
+   backend/.env are ignored.)
+
+Cleaning up after a demo:
+   Set MOCK_SENSORS=false and restart. The demo_env_* and demo_ac_* nodes and their readings stay in the
+   database until they are deleted by hand.
+
+Values in code (change the file, then reload):
+   frontend/src/lib/heatmap.ts      SOFTENING = 35 (smoothness of the heat map), CELL = 6
+                                    (pixel size of heat map cells), LUX_SCALE (0-1000 and its
+                                    colours), TEMPERATURE_SCALE and its minimum span.
+   frontend/src/lib/roomGeometry.ts ROOM_OUTLINE (floor shape), PLAN_WIDTH / PLAN_HEIGHT (870 x 496).
+   backend/internal/telemetry/store.go
+                                    missedMessagesBeforeStale = 3, minStaleAfter = 30s,
+                                    maxStaleAfter = 15m, defaultStaleAfter = 5m.
+   backend/internal/mocksensors/mocksensors.go
+                                    The demo nodes: positions, how much daylight reaches
+                                    each, lamp lux, temperature offset, the "goes silent"
+                                    rule, and when the demo air conditioners run.
+   frontend/src/lib/zones.ts        The zone colours.
+   backend/internal/energy/ac.go    The M values and the 20-year limit.
+
+Values in the dashboard (as admin, saved in the database):
+   Zone names; which zone each sensor is in; sensor positions; each air conditioner's
+   brand, BTU/h, SEER, year installed and whether it is serviced yearly.
+
+=====================================================================
+PART 4. THINGS TO KNOW IF YOUR PROFESSOR QUESTIONS YOU
+=====================================================================
+
+Be honest about what is real data and what is an estimate. Short answers:
+
+Q. Where did "collect data every 5 minutes" come from?
+   It was a guess from ChatGPT (the slide arithmetic: 7 nodes x 288 readings = 2,016 rows a
+   day). It was not measured. The system now saves a raw reading about once a minute per
+   node (READING_SAVE_INTERVAL) and works out 5-minute, hourly or daily averages from those
+   rows when asked (the "bucket" parameter). Whether a node is "silent" depends on that
+   node's own message rhythm, not on a fixed 5 minutes.
+
+Q. How are the zones drawn on the 2D plan?
+   Each point of the floor takes the zone of the sensor nearest on foot (distance goes around
+   walls). Lines are drawn where two zones meet. The zone names A, B, C are only examples. An
+   admin can move a sensor into another zone and the borders and the zone's lux follow. A
+   zone's lux is the average of its sensors' latest readings, as in the report.
+   Limit: the floor outline was traced by hand from the drawing.
+
+Q. How do the heat maps work?
+   Inverse-distance weighting: every sensor pulls the colour of nearby cells toward its value,
+   more strongly the closer the cell is. The 35-unit softening stops sharp spikes at a sensor.
+   It is an interpolation (a smooth guess between sensors), not a measurement. It needs at
+   least 2 placed sensors with recent data.
+
+Q. How does the system know an air conditioner is ON?
+   A vibration switch with a ribbon at the air vent: moving air shakes the ribbon. The node
+   decides ON or OFF and sends is_running; the server adds up the share of ON messages in
+   each hour. The hardware is not installed yet, so only mock data has been seen.
+   Limit: it detects the fan, not the compressor.
+
+Q. How is the electricity estimate calculated?
+   kWh = BTU/h / (SEER x (1 - M)^age) x ON hours / 1000. See "THE ENERGY FORMULA" in Part 1.
+   It is an estimate, not a meter reading. A unit with no rating entered is left out of the
+   total, and the panel says how many.
+
+Q. What happens after the server restarts?
+   Live values are empty until each node reports again. The unfinished hour's ON time is lost.
+
+Q. Who can see what?
+   Guests see the map, the heat maps and Area Conditions. Admins also see the energy
+   estimate and the editors. Admin routes are protected by a middleware that checks the
+   login cookie (HttpOnly, SameSite=Lax; Secure when APP_ENV=production). Without a login they
+   return 401. The mock sensors cannot run outside development.
+
+Q. What was tested, and what was not?
+   Tested on 2026-11-28: Go tests, go vet, gofmt, 21 frontend tests, TypeScript and the
+   production build; migrations 00001-00014 up on a throwaway database; the AC endpoints with
+   curl (guest gets 401, a Buddhist Era year is rejected); in the in-app browser with mock
+   data: both map layers, zone borders and colours, changing a sensor's zone from the map,
+   entering an AC rating, a too-dark zone, widths 375, 1000 and 1280, Thai and night theme.
+   Not tested: real MQTT or real hardware; migration 00014 on your real database; other
+   browsers; a real hour boundary writing ON time (test rows were inserted by hand); the
+   estimate against a meter.
+
+Q. What are the known weaknesses?
+   - The estimate assumes full rated cooling whenever the fan runs.
+   - Zone history regroups past readings by each node's current zone.
+   - Zone suggestions from data are not built. No screen shows the door count.
+   - docs/api.md and docs/mqtt.md are out of date.
+   A professor usually respects a clearly stated limit more than a hidden one.
+
+Q. Next steps when the hardware arrives?
+   Install the vibration sensors and set MQTT_ENABLED=true; make sure the node sends
+   is_running; enter each unit's BTU/h and SEER from its label; compare one unit with a
+   meter; then rewrite docs/api.md and docs/mqtt.md to match the code.
+
+=====================================================================
+PART 5. WHERE THINGS ARE (QUICK MAP)
+=====================================================================
+
+   backend/internal/energy/ac.go                 the AC energy formula
+   backend/internal/http/router.go               every route; admin routes are in one group
+   backend/internal/http/handler/                the handlers for each route
+   backend/internal/telemetry/store.go           live values, saving readings, the stale rule
+   backend/internal/mocksensors/mocksensors.go   the demo nodes
+   backend/migrations/00011 ... 00015            the schema added by this work
+   backend/.env.example                          every setting, with comments
+   frontend/src/App.tsx                          data loading, admin actions
+   frontend/src/components/RoomPlanPanel.tsx     the map, layers and editing
+   frontend/src/components/SensorEditor.tsx      the admin sensor and zone editor
+   frontend/src/components/AcEnergyPanel.tsx     the AC estimate panel
+   frontend/src/lib/zones.ts                     zone colours and names
+   frontend/src/lib/roomDistance.ts, heatmap.ts  the zone split and heat map maths

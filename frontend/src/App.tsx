@@ -71,6 +71,16 @@ import {
 
 import { AwarenessSection } from "./components/AwarenessSection";
 
+import { MoveBar } from "./components/MoveBar";
+
+import { SideNav } from "./components/SideNav";
+
+import {
+  ADMIN_TABS,
+  useTab,
+  type TabId,
+} from "./lib/tabs";
+
 import type {
   Language,
   Theme,
@@ -202,6 +212,16 @@ function App() {
     useState<string | null>(
       null,
     );
+
+  // The open section (kept in the address), and where "Done" returns to after an admin
+  // jumps from the sensor list to the map.
+  const [requestedTab, setRequestedTab] = useTab();
+
+  const [
+    backTo,
+    setBackTo,
+  ] =
+    useState<TabId | null>(null);
 
   // The signed-in admin's own sensor names. They are kept with the admin's id, so
   // another admin's names are never shown, even for a moment after a switch.
@@ -652,6 +672,47 @@ function App() {
   const isAdmin =
     auth.role === "admin";
 
+  // A guest (or a logged-out admin) who opens an admin section sees the overview.
+  const tab: TabId =
+    !isAdmin &&
+    ADMIN_TABS.includes(requestedTab)
+      ? "overview"
+      : requestedTab;
+
+  function goTab(next: TabId) {
+    setEditMode(false);
+    setBackTo(null);
+    setRequestedTab(next);
+    window.scrollTo(0, 0);
+  }
+
+  // "Move sensors on the map" in the sensor list opens the map, ready for moving.
+  function handleSensorListEditMode(on: boolean) {
+    setEditMode(on);
+    setBackTo(on ? "sensors" : null);
+
+    if (on) {
+      setRequestedTab("overview");
+      window.scrollTo(0, 0);
+    }
+  }
+
+  // The map's own switch.
+  function handleMapEditMode(on: boolean) {
+    setEditMode(on);
+
+    if (!on) {
+      setBackTo(null);
+    }
+  }
+
+  function finishMove() {
+    setEditMode(false);
+    setRequestedTab(backTo ?? "overview");
+    setBackTo(null);
+    window.scrollTo(0, 0);
+  }
+
   const authErrorMessage =
     authError === null
       ? null
@@ -691,6 +752,14 @@ function App() {
         }
       />
 
+      <div className="app-body">
+      <SideNav
+        language={language}
+        isAdmin={isAdmin}
+        active={tab}
+        onSelect={goTab}
+      />
+
       <main className="main-content">
         {loadFailed ? (
           <p className="status-strip is-error" role="alert">
@@ -707,6 +776,22 @@ function App() {
           )
         )}
 
+        {/* The overview stays mounted, only hidden, so the map keeps its layer choice. */}
+        <div className="tab-panel" hidden={tab !== "overview"}>
+        {editMode && backTo !== null && (
+          <MoveBar
+            language={language}
+            placing={
+              environmentNodes.find(
+                (node) =>
+                  node.nodeId === selectedNodeId &&
+                  (node.x === null || node.y === null),
+              )?.name
+            }
+            onDone={finishMove}
+          />
+        )}
+
         <div className="digital-twin-layout">
           <RoomPlanPanel
             language={language}
@@ -721,7 +806,7 @@ function App() {
             isAdmin={isAdmin}
             onEditModeChange={
               isAdmin
-                ? setEditMode
+                ? handleMapEditMode
                 : undefined
             }
             zonePicker={
@@ -780,14 +865,20 @@ function App() {
             }
           />
         </div>
+        </div>
 
-        <OccupancyPanel
-          language={language}
-          count={occupancy?.count ?? null}
-          isAdmin={isAdmin}
-        />
+        {tab === "people" && (
+          <div className="tab-panel">
+            <OccupancyPanel
+              language={language}
+              count={occupancy?.count ?? null}
+              isAdmin={isAdmin}
+            />
+          </div>
+        )}
 
-        {isAdmin && (
+        {tab === "ac" && isAdmin && (
+          <div className="tab-panel">
           <AcEnergyPanel
             language={language}
             nodes={
@@ -798,9 +889,11 @@ function App() {
               handleRenameNode
             }
           />
+          </div>
         )}
 
-        {isAdmin && (
+        {tab === "sensors" && isAdmin && (
+          <div className="tab-panel">
           <SensorEditor
             language={language}
             nodes={
@@ -811,7 +904,7 @@ function App() {
             }
             editMode={editMode}
             onEditModeChange={
-              setEditMode
+              handleSensorListEditMode
             }
             selectedNodeId={
               selectedNodeId
@@ -838,10 +931,16 @@ function App() {
               handleDeleteZone
             }
           />
+          </div>
         )}
 
-        <AwarenessSection language={language} />
+        {tab === "learn" && (
+          <div className="tab-panel">
+            <AwarenessSection language={language} />
+          </div>
+        )}
       </main>
+      </div>
 
       <LoginModal
         open={

@@ -12,7 +12,7 @@ import {
   zonePaths,
 } from "../src/lib/roomDistance.ts";
 
-import { ZONE_COLORS, zoneColors, zoneDisplayName } from "../src/lib/zones.ts";
+import { ZONE_COLORS, zoneColors } from "../src/lib/zones.ts";
 
 import type { Point } from "../src/lib/roomGeometry.ts";
 
@@ -87,16 +87,12 @@ test("a border is drawn only where two different zones meet", () => {
   assert.equal(borders.get(1), borders.get(2));
 });
 
-test("a zone keeps its colour when another is added, and typed names are kept", () => {
+test("a zone keeps its colour when another is added", () => {
   const before = zoneColors([{ areaId: 2 }, { areaId: 1 }]);
   const after = zoneColors([{ areaId: 2 }, { areaId: 7 }, { areaId: 1 }]);
 
   assert.equal(before.get(1), ZONE_COLORS[0]);
   assert.equal(after.get(2), before.get(2));
-
-  assert.equal(zoneDisplayName({ name: "Zone A" }, "th"), "โซน A");
-  assert.equal(zoneDisplayName({ name: "Zone A" }, "en"), "Zone A");
-  assert.equal(zoneDisplayName({ name: "Reading corner" }, "th"), "Reading corner");
 });
 
 test("each zone's name goes inside its own floor, clear of the sensors", () => {

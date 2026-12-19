@@ -267,6 +267,18 @@ export function labelSpots(
   sites: readonly Point[],
   groups: readonly number[],
 ): Map<number, Point> {
+  return labelLayout(sites, groups).spots;
+}
+
+// The label spots plus a lookup of which zone owns any point of the drawing (null outside
+// the room), so callers can keep a box inside its own zone.
+export function labelLayout(
+  sites: readonly Point[],
+  groups: readonly number[],
+): {
+  spots: Map<number, Point>;
+  zoneAt: (x: number, y: number) => number | null;
+} {
   const centre = (i: number): Point => [
     ((i % GRID_COLUMNS) + 0.5) * GRID,
     (Math.floor(i / GRID_COLUMNS) + 0.5) * GRID,
@@ -317,7 +329,19 @@ export function labelSpots(
     }
   });
 
-  return new Map([...best].map(([g, i]) => [g, centre(i)]));
+  return {
+    spots: new Map([...best].map(([g, i]) => [g, centre(i)])),
+    zoneAt: (x, y) => {
+      const column = Math.floor(x / GRID);
+      const row = Math.floor(y / GRID);
+
+      if (column < 0 || column >= GRID_COLUMNS || row < 0 || row >= GRID_ROWS) {
+        return null;
+      }
+
+      return group[row * GRID_COLUMNS + column] ?? null;
+    },
+  };
 }
 
 // One SVG path per sensor, covering the floor that is nearest to it on foot.
