@@ -130,6 +130,80 @@ func (s *Store) Get(nodeID string) (LiveReading, bool) {
 	return value, ok
 }
 
+// savedReading is the newest stored reading of one environment node.
+type savedReading struct {
+	nodeID       string
+	recordedAt   time.Time
+	temperatureC *float64
+	lightLux     *float64
+}
+
+// RestoreLive refills the in-memory readings from the database after a restart, so
+// the dashboard does not stay blank until every node sends its next message.
+func (s *Store) RestoreLive(ctx context.Context) error {
+	rows, err := s.db.Query(ctx, `
+SELECT DISTINCT ON (node_id) node_id, recorded_at, temperature_c, light_lux
+FROM environment_readings
+ORDER BY node_id, recorded_at DESC;`)
+	if err != nil {
+		return fmt.Errorf("restore live readings: %w", err)
+	}
+	defer rows.Close()
+
+	var saved []savedReading
+
+	for rows.Next() {
+		var r savedReading
+
+		if err := rows.Scan(&r.nodeID, &r.recordedAt, &r.temperatureC, &r.lightLux); err != nil {
+			return fmt.Errorf("restore live readings: %w", err)
+		}
+
+		saved = append(saved, r)
+	}
+
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("restore live readings: %w", err)
+	}
+
+	log.Printf("restored live readings for %d nodes", s.restore(saved, time.Now()))
+
+	return nil
+}
+
+// restore keeps the saved time as ReceivedAt, so a reading that was already old
+// when the API stopped is still shown as silent. A node that has already sent a
+// message since start-up is left alone.
+func (s *Store) restore(saved []savedReading, now time.Time) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	restored := 0
+
+	for _, r := range saved {
+		if _, exists := s.live[r.nodeID]; exists {
+			continue
+		}
+
+		// A node with a wrong clock may have saved a time in the future.
+		receivedAt := r.recordedAt
+		if receivedAt.After(now) {
+			receivedAt = now
+		}
+
+		s.live[r.nodeID] = LiveReading{
+			NodeID:       r.nodeID,
+			TemperatureC: r.temperatureC,
+			LightLux:     r.lightLux,
+			UpdatedAt:    r.recordedAt,
+			ReceivedAt:   receivedAt,
+		}
+		restored++
+	}
+
+	return restored
+}
+
 func (s *Store) UpdateEnvironment(
 	ctx context.Context,
 	nodeID string,

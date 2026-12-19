@@ -74,6 +74,10 @@ func main() {
 			cfg.ReadingSaveInterval,
 		)
 
+	if err := liveStore.RestoreLive(appContext); err != nil {
+		log.Printf("could not restore live readings: %v", err)
+	}
+
 	go liveStore.Run(
 		appContext,
 	)
