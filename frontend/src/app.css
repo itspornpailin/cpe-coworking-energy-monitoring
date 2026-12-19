@@ -58,23 +58,25 @@ select:disabled {
 }
 
 .app-header,
-.main-content {
+.app-body {
   width: min(1340px, calc(100% - 32px));
   margin-inline: auto;
 }
 
 .main-content {
   margin-block: 14px 48px;
+  min-width: 0;
 }
 
 .digital-twin-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 340px);
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 290px);
   align-items: stretch; /* the zone box takes the map box's height */
   gap: 16px;
 }
 
-@media (max-width: 960px) {
+/* With the side menu open there is less width, so the zone cards drop under the map sooner. */
+@media (max-width: 1180px) {
   .digital-twin-layout {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1399,3 +1401,449 @@ input[type="checkbox"] {
 .energy-chart .recharts-bar-rectangle path { fill: var(--accent); }
 .energy-chart .recharts-cartesian-grid line { stroke: var(--border); }
 .energy-chart .recharts-cartesian-axis-tick-value { fill: var(--muted); font-size: 0.8rem; }
+
+/* ---- Side navigation and sections ---- */
+
+.app-body {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.side-nav {
+  position: sticky;
+  top: 14px;
+  margin-block: 14px 0;
+  width: 13.5rem;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+
+.side-nav.is-collapsed { width: 4.25rem; }
+
+.side-nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+/* Pill shapes, like the range and layer buttons elsewhere on the page. */
+.side-nav-link,
+.side-nav-collapse {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.side-nav-link svg,
+.side-nav-collapse svg { flex: none; }
+
+.side-nav-link:hover,
+.side-nav-collapse:hover { background: var(--accent-soft); }
+
+.side-nav-link:focus-visible,
+.side-nav-collapse:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.side-nav-link[aria-current="page"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Arrow only, top left of the menu (centred on the icon rail). */
+.side-nav-collapse {
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 0;
+  height: 36px;
+  padding: 0 12px 0 7px;
+  color: var(--muted);
+}
+
+/* Smaller and fainter than the section labels. */
+.side-nav-collapse-text {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  opacity: 0.7;
+}
+
+.side-nav.is-collapsed .side-nav-collapse-text { display: none; }
+
+.side-nav.is-collapsed .side-nav-collapse { align-self: center; width: 36px; padding: 0; }
+
+.side-nav-collapse svg { transition: transform 150ms ease; }
+.side-nav.is-collapsed .side-nav-collapse svg { transform: rotate(180deg); }
+
+.side-nav-short { display: none; }
+
+/* The icon rail: labels stay for screen readers but are not drawn. */
+.side-nav.is-collapsed .side-nav-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.side-nav.is-collapsed .side-nav-link,
+.side-nav.is-collapsed .side-nav-collapse {
+  justify-content: center;
+  padding: 0;
+}
+
+.tab-panel { animation: tab-enter 180ms ease-out; }
+.tab-panel[hidden] { display: none; }
+
+@keyframes tab-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-panel { animation: none; }
+  .side-nav-collapse svg { transition: none; }
+}
+
+/* Shown above the map when an admin arrives from the sensor list. */
+.move-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  color: var(--text);
+}
+
+.move-bar p {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.move-bar span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.move-bar button {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.move-bar button:hover { background: var(--accent-hover); }
+
+/* Phones and small tablets: the sections become a bar along the bottom. */
+@media (max-width: 960px) {
+  .app-body { grid-template-columns: minmax(0, 1fr); }
+
+  .main-content { padding-bottom: 84px; }
+
+  .side-nav,
+  .side-nav.is-collapsed {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 20;
+    width: auto;
+    margin: 0;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    flex-direction: row;
+    gap: 0;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+  }
+
+  .side-nav ul {
+    display: flex;
+    flex: 1;
+    gap: 2px;
+  }
+
+  .side-nav li {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .side-nav-link,
+  .side-nav.is-collapsed .side-nav-link {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 52px;
+    padding: 4px 2px;
+    border-radius: 14px;
+    font-size: 0.72rem;
+    line-height: 1.15;
+    text-align: center;
+  }
+
+  .side-nav-label,
+  .side-nav.is-collapsed .side-nav-label { display: none; }
+
+  .side-nav-short { display: block; }
+
+  .side-nav-collapse { display: none; }
+}
+
+/* ---- Full-screen map and zone boxes ---- */
+
+.plan-fullscreen-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.plan-fullscreen-toggle:hover { background: var(--accent-soft); }
+
+/* The map takes all the room left under the toolbar and above the key. */
+.room-card-plan.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 12px 16px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: var(--page);
+}
+
+.is-fullscreen .room-plan-figure {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.is-fullscreen .map-stage {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+
+/* As large as fits the stage, keeping the drawing's proportions. */
+.is-fullscreen .map-container {
+  width: min(100cqw, calc(100cqh * 870 / 496));
+}
+
+.is-fullscreen .plan-occupancy { margin-left: auto; }
+
+.is-fullscreen .room-map-meta-simple { margin: 2px 0 0; }
+
+/* Key and scale side by side to leave more height for the map. */
+.is-fullscreen .plan-legend-wrap {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 4px 24px;
+  margin-top: 4px;
+}
+
+.is-fullscreen .plan-legend-wrap > .plan-status { grid-column: 1 / -1; }
+
+/* The lux scale sits in the middle of the screen, the zone key to its left. */
+.is-fullscreen .plan-legend-wrap {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 40rem) minmax(0, 1fr);
+}
+
+.is-fullscreen .plan-legend { grid-column: 1; grid-row: 1; }
+.is-fullscreen .plan-heat-legend { grid-column: 2; grid-row: 1; }
+
+@media (max-width: 900px) {
+  .is-fullscreen .plan-legend-wrap { grid-template-columns: minmax(0, 1fr); }
+
+  .is-fullscreen .plan-legend,
+  .is-fullscreen .plan-heat-legend { grid-column: 1; grid-row: auto; }
+}
+
+.plan-fullscreen-note {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+/* Zone box. Everything is in em, so one font size scales the whole box; the map measures it. */
+.plan-zone-square {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  gap: 0.25em;
+  width: 9.5em;
+  padding: 0.5em 0.5em 0.6em;
+  border: 2px solid var(--zone);
+  border-radius: 0.75em;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 30%);
+  color: var(--text);
+  font-size: 0.8rem;
+  text-align: center;
+  pointer-events: none;
+  /* When sensors or zones change, the box glides to its new spot instead of jumping. */
+  transition: left 0.4s ease, top 0.4s ease, opacity 0.15s ease;
+}
+
+.is-fullscreen .plan-zone-square { font-size: 1rem; }
+
+/* Normal view with a mouse: the boxes fade back until pointed at. Full screen stays solid,
+   and touch screens never fade (there is no hover there). */
+@media (hover: hover) and (pointer: fine) and (min-width: 641px) {
+  .room-card-plan:not(.is-fullscreen) .plan-zone-square {
+    opacity: 0.5;
+    pointer-events: auto;
+  }
+
+  .room-card-plan:not(.is-fullscreen) .plan-zone-square:hover,
+  .room-card-plan:not(.is-fullscreen) .plan-zone-square:focus-within { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-zone-square { transition: opacity 0.15s ease; }
+}
+
+.plan-zone-square-name {
+  display: flex;
+  justify-content: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.05em 0.8em;
+  border-radius: 999px;
+  background: var(--zone);
+  color: #ffffff;
+  font-size: 1.05em;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.plan-zone-square .capybara {
+  width: 4.4em;
+  height: auto;
+  border-radius: 50%;
+}
+
+/* Two lines are always reserved, so every box has the same height. */
+.plan-zone-square-mood {
+  display: flex;
+  align-items: center;
+  min-height: 2.4em;
+  margin: 0;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.plan-zone-square-readings {
+  display: flex;
+  gap: 0.6em;
+  margin: 0;
+  color: var(--muted);
+}
+
+.plan-zone-square-readings strong {
+  color: var(--text);
+  font-size: 1.3em;
+}
+
+.plan-zone-square .environment-zone-status { font-size: 0.95em; }
+
+/* The pencil and input inside the box still take the pointer. */
+.plan-zone-square-name .pencil-button,
+.plan-zone-square-name .editable-name-input { pointer-events: auto; }
+
+.plan-zone-square-name .pencil-button:hover { background: rgb(255 255 255 / 25%); }
+
+.plan-zone-square-name .editable-name-input {
+  width: 7rem;
+  min-height: 26px;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--text);
+}
+
+/* Phones, normal view: only the name, as a small tag, so the map stays clear. */
+@media (max-width: 640px) {
+  .room-card-plan:not(.is-fullscreen) .plan-zone-square {
+    width: auto;
+    padding: 0;
+    border-width: 1px;
+    background: var(--zone);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+  }
+
+  .room-card-plan:not(.is-fullscreen) .plan-zone-square-readings,
+  .room-card-plan:not(.is-fullscreen) .plan-zone-square .environment-zone-status {
+    display: none;
+  }
+
+  .room-card-plan:not(.is-fullscreen) .plan-zone-square-name {
+    font-size: 0.75rem;
+  }
+}
+
+/* Phones, full screen: keep the map readable and let it be panned sideways. */
+@media (max-width: 640px) {
+  .room-card-plan.is-fullscreen { padding: 8px; }
+
+  .is-fullscreen .map-stage {
+    align-items: flex-start;
+    justify-content: flex-start;
+    overflow-x: auto;
+    container-type: normal;
+  }
+
+  .is-fullscreen .map-container {
+    flex: none;
+    width: 900px;
+  }
+}

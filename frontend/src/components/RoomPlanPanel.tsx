@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -26,7 +27,7 @@ import type {
 } from "../lib/roomGeometry";
 
 import {
-  labelSpots,
+  labelLayout,
   zoneBorders,
   zonePaths,
 } from "../lib/roomDistance";
@@ -34,7 +35,6 @@ import {
 import {
   NO_ZONE_COLOR,
   zoneColors,
-  zoneDisplayName,
 } from "../lib/zones";
 
 import type {
@@ -45,6 +45,10 @@ import type {
 
 import type { Occupancy } from "../types/occupancy";
 import { translations } from "../i18n/translations";
+import { squareSpot, type Rect } from "../lib/squareSpot";
+import { useSize } from "../lib/useSize";
+import { FULLSCREEN_COPY } from "../lib/fullscreenCopy";
+import { ZoneSquare } from "./ZoneSquare";
 
 import {
   LUX_SCALE,
@@ -365,6 +369,75 @@ export function RoomPlanPanel({
   ] =
     useState<Layer>("lux");
 
+  // Full screen shows only the map, read-only, with a zone box and capybara per zone.
+  // It asks the browser for real full screen; where that is refused, a page-wide overlay
+  // does the job.
+  const sectionRef =
+    useRef<HTMLElement>(null);
+
+  const [
+    fullscreen,
+    setFullscreen,
+  ] =
+    useState(false);
+
+  // Rendered sizes in pixels, so the zone boxes are placed against what is really on screen.
+  const [mapRef, mapSize] =
+    useSize<HTMLDivElement>();
+
+  const [boxRef, boxSize] =
+    useSize<HTMLDivElement>();
+
+  function toggleFullscreen() {
+    if (fullscreen) {
+      if (document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
+
+      setFullscreen(false);
+
+      return;
+    }
+
+    onEditModeChange?.(false);
+    setFullscreen(true);
+
+    void sectionRef.current
+      ?.requestFullscreen?.()
+      ?.catch(() => {});
+  }
+
+  useEffect(() => {
+    if (!fullscreen) {
+      return;
+    }
+
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape") {
+        setFullscreen(false);
+      }
+    }
+
+    // The browser's own Esc leaves full screen without a key event reaching the page.
+    function onFullscreenChange() {
+      if (!document.fullscreenElement) {
+        setFullscreen(false);
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+
+    const scroll = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+      document.body.style.overflow = scroll;
+    };
+  }, [fullscreen]);
+
   // The sensor whose zone popup is open, and the marker to give focus back to.
   const [
     pickedId,
@@ -494,8 +567,64 @@ export function RoomPlanPanel({
       ).values(),
     ].join("");
 
-  const nameSpots =
-    labelSpots(sites, groups);
+  const { spots: nameSpots, zoneAt } =
+    labelLayout(sites, groups);
+
+  // Zone boxes sit near their zone's label but clear of sensors, air conditioners and each
+  // other. Sizes come from the screen, so this holds at any map, window or font size.
+  const boxSpots = new Map<number, readonly [number, number]>();
+
+  if (editing === undefined && mapSize) {
+    const scale = mapSize.width / PLAN_WIDTH;
+    const gap = 8;
+    const box = boxSize ?? { width: 130, height: 90 };
+
+    const size = {
+      w: (box.width + gap) / scale,
+      h: (box.height + gap) / scale,
+    };
+
+    // A sensor is its dot plus the lux number under it; an air conditioner is an icon.
+    const around = (
+      x: number,
+      y: number,
+      left: number,
+      up: number,
+      right: number,
+      down: number,
+    ): Rect => [
+      x - left / scale,
+      y - up / scale,
+      x + right / scale,
+      y + down / scale,
+    ];
+
+    const obstacles: Rect[] = [
+      ...placed.map((node) =>
+        around(node.x, node.y, 38, 14, 38, 36),
+      ),
+      ...acUnits.flatMap((unit) =>
+        unit.x !== null && unit.y !== null
+          ? [around(unit.x, unit.y, 20, 20, 20, 20)]
+          : [],
+      ),
+    ];
+
+    const taken: Rect[] = [];
+
+    for (const [group, [x, y]] of nameSpots) {
+      const [sx, sy, rect] = squareSpot(
+        [x, y],
+        size,
+        obstacles,
+        taken,
+        (px, py) => zoneAt(px, py) === group,
+      );
+
+      taken.push(rect);
+      boxSpots.set(group, [sx, sy]);
+    }
+  }
 
   const updatedTimes =
     nodes
@@ -627,7 +756,8 @@ export function RoomPlanPanel({
   // Not while sensors are being dragged: the popup would be in the way.
   const picking =
     zonePicker !== undefined &&
-    editing === undefined;
+    editing === undefined &&
+    !fullscreen;
 
   const picked =
     picking
@@ -841,7 +971,12 @@ export function RoomPlanPanel({
 
   return (
     <section
-      className="room-card room-card-plan"
+      ref={sectionRef}
+      className={
+        fullscreen
+          ? "room-card room-card-plan is-fullscreen"
+          : "room-card room-card-plan"
+      }
       aria-label={copy.alt}
     >
       <figure className="room-plan-figure">
@@ -876,7 +1011,7 @@ export function RoomPlanPanel({
             ))}
           </div>
 
-          {onEditModeChange && (
+          {onEditModeChange && !fullscreen && (
             <button
               type="button"
               className="plan-move-toggle"
@@ -919,6 +1054,40 @@ export function RoomPlanPanel({
               <strong>{occupancy.count}</strong>
             </p>
           )}
+
+          <button
+            type="button"
+            className="plan-fullscreen-toggle"
+            aria-pressed={fullscreen}
+            onClick={toggleFullscreen}
+          >
+            <svg
+              viewBox="0 0 16 16"
+              width="14"
+              height="14"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path
+                d={
+                  fullscreen
+                    ? "M6 1v5H1M10 1v5h5M6 15v-5H1M10 15v-5h5"
+                    : "M1 6V1h5M10 1h5v5M15 10v5h-5M6 15H1v-5"
+                }
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+
+            {
+              FULLSCREEN_COPY[language][
+                fullscreen ? "exit" : "enter"
+              ]
+            }
+          </button>
         </div>
 
         {(picking || editing) && (
@@ -930,7 +1099,7 @@ export function RoomPlanPanel({
         )}
 
         <div className="map-stage">
-        <div className="map-container">
+        <div className="map-container" ref={mapRef}>
           {mapFailed ? (
             <div
               className="room-map-fallback"
@@ -1074,10 +1243,7 @@ export function RoomPlanPanel({
 
                     `${copy.zone}: ${
                       info
-                        ? zoneDisplayName(
-                            info.zone,
-                            language,
-                          )
+                        ? info.zone.name
                         : copy.noZone
                     }`,
 
@@ -1324,16 +1490,60 @@ export function RoomPlanPanel({
               Screen readers get the zone from each sensor and from the legend. */}
           {!mapFailed &&
             [...nameSpots].map(
-              ([group, [x, y]]) => {
+              ([group, [x, y]], index) => {
                 const info =
                   zoneInfo.get(group);
+
+                // The admin's rename pencil, shown in the box or the name tag.
+                const renameNode =
+                  info && onRenameZone ? (
+                    <EditableName
+                      value={info.zone.name}
+                      label={copy.renameZone(
+                        info.zone.name,
+                      )}
+                      failed={copy.renameFailed}
+                      onSave={(name) =>
+                        onRenameZone(
+                          info.zone.areaId,
+                          name,
+                        )
+                      }
+                    >
+                      {info.zone.name}
+                    </EditableName>
+                  ) : null;
+
+                // While sensors are being moved, the small name tag keeps the map clear.
+                if (editing === undefined && info) {
+                  const [sx, sy] =
+                    boxSpots.get(group) ?? [x, y];
+
+                  return (
+                    <ZoneSquare
+                      key={group}
+                      measureRef={
+                        index === 0 ? boxRef : undefined
+                      }
+                      language={language}
+                      zone={info.zone}
+                      name={info.zone.name}
+                      nameNode={renameNode ?? undefined}
+                      interactive={renameNode !== null}
+                      showMood={fullscreen}
+                      color={info.color}
+                      left={`${(sx / PLAN_WIDTH) * 100}%`}
+                      top={`${(sy / PLAN_HEIGHT) * 100}%`}
+                    />
+                  );
+                }
 
                 return (
                   <span
                     key={group}
                     className="plan-zone-name"
                     aria-hidden={
-                      info && onRenameZone
+                      renameNode
                         ? undefined
                         : "true"
                     }
@@ -1345,36 +1555,10 @@ export function RoomPlanPanel({
                         NO_ZONE_COLOR,
                     } as CSSProperties}
                   >
-                    {info && onRenameZone ? (
-                      <EditableName
-                        value={info.zone.name}
-                        label={copy.renameZone(
-                          zoneDisplayName(
-                            info.zone,
-                            language,
-                          ),
-                        )}
-                        failed={copy.renameFailed}
-                        onSave={(name) =>
-                          onRenameZone(
-                            info.zone.areaId,
-                            name,
-                          )
-                        }
-                      >
-                        {zoneDisplayName(
-                          info.zone,
-                          language,
-                        )}
-                      </EditableName>
-                    ) : info ? (
-                      zoneDisplayName(
-                        info.zone,
-                        language,
-                      )
-                    ) : (
-                      copy.noZone
-                    )}
+                    {renameNode ??
+                      (info
+                        ? info.zone.name
+                        : copy.noZone)}
                   </span>
                 );
               },
@@ -1426,10 +1610,7 @@ export function RoomPlanPanel({
             {[
               ...zones.map((zone) => ({
                 id: zone.areaId,
-                name: zoneDisplayName(
-                  zone,
-                  language,
-                ),
+                name: zone.name,
                 color:
                   zoneColor.get(
                     zone.areaId,
@@ -1486,6 +1667,12 @@ export function RoomPlanPanel({
           </span>
         </p>
 
+        {fullscreen && (
+          <p className="plan-fullscreen-note">
+            {FULLSCREEN_COPY[language].legend}
+          </p>
+        )}
+
         <div className="plan-legend-wrap">
           <ul
             className="plan-legend"
@@ -1503,10 +1690,7 @@ export function RoomPlanPanel({
                   }}
                 />
 
-                {zoneDisplayName(
-                  zone,
-                  language,
-                )}
+                {zone.name}
               </li>
             ))}
 

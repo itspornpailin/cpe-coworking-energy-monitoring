@@ -39,8 +39,6 @@ import type {
   EnvironmentNode,
 } from "../types/environment";
 
-import { useCollapsed } from "../lib/useCollapsed";
-import { CollapseToggle } from "./CollapseToggle";
 import { EditableName } from "./EditableName";
 
 interface AcEnergyPanelProps {
@@ -188,7 +186,6 @@ export function AcEnergyPanel({
 }: AcEnergyPanelProps) {
   const copy = COPY[language];
 
-  const [collapsed, toggleCollapsed] = useCollapsed("ac-energy");
 
   const [hours, setHours] = useState<(typeof RANGES)[number]>(24);
   const [rawData, setData] = useState<AcEnergy | null>(null);
@@ -303,19 +300,11 @@ export function AcEnergyPanel({
       <div className="energy-header">
         <div className="panel-heading">
           <h2 id="energy-title">{copy.title}</h2>
-
-          <CollapseToggle
-            language={language}
-            title={copy.title}
-            collapsed={collapsed}
-            onToggle={toggleCollapsed}
-            controls="energy-body"
-          />
         </div>
 
       </div>
 
-      <div id="energy-body" className="collapsible-body" hidden={collapsed}>
+      <div id="energy-body" className="collapsible-body">
       <div className="energy-ranges" role="group">
         {RANGES.map((range) => (
           <button

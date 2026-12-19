@@ -15,8 +15,6 @@ import type {
   EnvironmentZone,
 } from "../types/environment";
 
-import { useCollapsed } from "../lib/useCollapsed";
-import { CollapseToggle } from "./CollapseToggle";
 import { EditableName } from "./EditableName";
 
 interface SensorEditorProps {
@@ -154,9 +152,6 @@ export function SensorEditor({
   const copy =
     COPY[language];
 
-  const [collapsed, toggleCollapsed] =
-    useCollapsed("sensor-editor");
-
   const [
     error,
     setError,
@@ -225,14 +220,6 @@ export function SensorEditor({
       <div className="sensor-editor-header">
         <div className="panel-heading">
           <h2>{copy.title}</h2>
-
-          <CollapseToggle
-            language={language}
-            title={copy.title}
-            collapsed={collapsed}
-            onToggle={toggleCollapsed}
-            controls="sensor-editor-body"
-          />
         </div>
 
       </div>
@@ -240,7 +227,6 @@ export function SensorEditor({
       <div
         id="sensor-editor-body"
         className="collapsible-body"
-        hidden={collapsed}
       >
       <button
         type="button"

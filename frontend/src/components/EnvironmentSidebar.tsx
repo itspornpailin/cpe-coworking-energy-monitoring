@@ -9,7 +9,6 @@ import type {
 
 import {
   zoneColors,
-  zoneDisplayName,
 } from "../lib/zones";
 
 import type {
@@ -409,10 +408,7 @@ export function EnvironmentSidebar({
                             ),
                           } as CSSProperties}
                         >
-                          {zoneDisplayName(
-                            zone,
-                            language,
-                          )}
+                          {zone.name}
                         </span>
                       </h3>
                     </div>
@@ -591,10 +587,7 @@ export function EnvironmentSidebar({
                 <div>
                   <span className="settings-modal-zone">
                     {
-                      zoneDisplayName(
-                        editingZone,
-                        language,
-                      )
+                      editingZone.name
                     }
                   </span>
 

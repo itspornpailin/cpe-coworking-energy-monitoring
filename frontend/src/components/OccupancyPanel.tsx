@@ -20,8 +20,6 @@ import type { Language } from "../i18n/translations";
 
 import type { OccupancyHistory } from "../types/occupancy";
 
-import { useCollapsed } from "../lib/useCollapsed";
-import { CollapseToggle } from "./CollapseToggle";
 
 interface OccupancyPanelProps {
   language: Language;
@@ -80,7 +78,6 @@ export function OccupancyPanel({
 }: OccupancyPanelProps) {
   const copy = COPY[language];
 
-  const [collapsed, toggleCollapsed] = useCollapsed("occupancy");
 
   const [hours, setHours] = useState<(typeof RANGES)[number]>(24);
   const [data, setData] = useState<OccupancyHistory | null>(null);
@@ -182,18 +179,10 @@ export function OccupancyPanel({
       <div className="energy-header">
         <div className="panel-heading">
           <h2 id="occupancy-title">{copy.title}</h2>
-
-          <CollapseToggle
-            language={language}
-            title={copy.title}
-            collapsed={collapsed}
-            onToggle={toggleCollapsed}
-            controls="occupancy-body"
-          />
         </div>
       </div>
 
-      <div id="occupancy-body" className="collapsible-body" hidden={collapsed}>
+      <div id="occupancy-body" className="collapsible-body">
         <div className="energy-ranges" role="group">
           {RANGES.map((range) => (
             <button
