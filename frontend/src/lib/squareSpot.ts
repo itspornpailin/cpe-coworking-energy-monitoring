@@ -29,6 +29,8 @@ export function squareSpot(
   placed: readonly Rect[] = [],
   // True for points that belong to the box's own zone; the box prefers to stay inside it.
   belongs?: (x: number, y: number) => boolean,
+  // How many things something hanging off the box (its speech bubble) would hide.
+  alsoHides?: (box: Rect) => number,
 ): readonly [number, number, Rect] {
   const halfW = size.w / 2;
   const halfH = size.h / 2;
@@ -72,10 +74,15 @@ export function squareSpot(
         }
       }
 
-      const score =
+      let score =
         blocked * 1e6 +
         (outside / (SAMPLES.length * SAMPLES.length)) * OUTSIDE_COST +
         Math.hypot(x - label[0], y - label[1]);
+
+      // Worth working out only for a spot that could still win.
+      if (alsoHides && score < bestScore) {
+        score += alsoHides(box) * 1e6;
+      }
 
       if (score < bestScore) {
         bestScore = score;
@@ -85,4 +92,59 @@ export function squareSpot(
   }
 
   return [best[0], best[1], rectAt(best[0], best[1])];
+}
+
+// The part after the side is a second CSS class: where the tail sits on the bubble, or
+// which way a bubble above the box is slid.
+export type BubbleSide =
+  | "above" | "right" | "left"
+  | "right is-low" | "right is-high" | "left is-low" | "left is-high"
+  | "above is-start" | "above is-end";
+
+// How far down a zone box the capybara's face is. Tails point there.
+const FACE = 0.31;
+
+// Which side of a zone box its speech bubble should hang on: the first side that stays on
+// the drawing and hides the fewest things. The bubble's size, with its gap, follows the box's width.
+export function bubbleSpot(
+  box: Rect,
+  taken: readonly Rect[],
+): readonly [BubbleSide, Rect, number] {
+  const [left, top, right, bottom] = box;
+  const width = (right - left) * 1.4;
+  const gap = (right - left) * 0.12;
+  // Tall enough for three lines of text.
+  const height = (right - left) * 0.56;
+  // Beside the box, with the tail this far down the bubble and level with the face.
+  const beside = (tail: number) => top + (bottom - top) * FACE - height * tail;
+  const rightOf = (y: number): Rect => [right, y, right + gap + width, y + height];
+  const leftOf = (y: number): Rect => [left - gap - width, y, left, y + height];
+
+  // Above, with the bubble's middle this far across the box.
+  const over = (share: number): Rect => {
+    const start = left + (right - left) * share - width / 2;
+
+    return [start, top - gap - height, start + width, top];
+  };
+
+  // No side below the box: a tail there would point away from the capybara.
+  const sides: [BubbleSide, Rect][] = [
+    ["right", rightOf(beside(0.5))],
+    ["left", leftOf(beside(0.5))],
+    ["right is-low", rightOf(beside(0.3))],
+    ["left is-low", leftOf(beside(0.3))],
+    ["right is-high", rightOf(beside(0.7))],
+    ["left is-high", leftOf(beside(0.7))],
+    ["above", over(0.5)],
+    ["above is-start", over(0.15)],
+    ["above is-end", over(0.85)],
+  ];
+
+  const cost = ([, rect]: [BubbleSide, Rect]) =>
+    taken.filter((other) => overlaps(rect, other)).length +
+    (rect[0] < 0 || rect[1] < 0 || rect[2] > PLAN_WIDTH || rect[3] > PLAN_HEIGHT ? 100 : 0);
+
+  const [side, rect] = sides.reduce((best, next) => (cost(next) < cost(best) ? next : best));
+
+  return [side, rect, cost([side, rect])];
 }

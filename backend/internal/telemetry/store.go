@@ -109,6 +109,9 @@ type Store struct {
 	// Environment readings are saved to the database at most once per saveInterval per node.
 	saveInterval time.Duration
 	lastSaved    map[string]time.Time
+
+	// Recent raw ON/OFF samples of each air conditioner.
+	acSamples map[string][]acSample
 }
 
 func NewStore(db *pgxpool.Pool, saveInterval time.Duration) *Store {
@@ -119,6 +122,7 @@ func NewStore(db *pgxpool.Pool, saveInterval time.Duration) *Store {
 		known:        make(map[string]bool),
 		saveInterval: saveInterval,
 		lastSaved:    make(map[string]time.Time),
+		acSamples:    make(map[string][]acSample),
 	}
 }
 
@@ -339,7 +343,9 @@ func (s *Store) UpdateAC(
 	}
 
 	if isRunning != nil {
-		value := *isRunning
+		// From here on, the dashboard and the hourly log see the voted state, not the raw sample.
+		value := s.voteLocked(nodeID, now, *isRunning, live.IsRunning)
+		isRunning = &value
 		live.IsRunning = &value
 	}
 

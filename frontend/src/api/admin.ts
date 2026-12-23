@@ -47,6 +47,20 @@ export function renameNode(
   );
 }
 
+export function setZoneColor(
+  areaId: number,
+  color: string,
+): Promise<unknown> {
+  return apiPut(`/admin/zones/${areaId}/color`, { color });
+}
+
+// When the server last heard from each sensor, as { nodeId: ISO time }.
+export function getNodeTimes(
+  signal?: AbortSignal,
+): Promise<Record<string, string>> {
+  return apiGet("/admin/node-times", signal);
+}
+
 export function createZone(
   name: string,
 ): Promise<{ areaId: number; code: string; name: string }> {

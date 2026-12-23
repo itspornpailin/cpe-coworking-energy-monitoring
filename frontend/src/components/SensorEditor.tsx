@@ -17,11 +17,17 @@ import type {
 
 import { EditableName } from "./EditableName";
 
+import { updatedLabel } from "../lib/updatedLabel";
+import { PALETTE, zoneColors } from "../lib/zones";
 interface SensorEditorProps {
   language: Language;
 
   nodes: EnvironmentNode[];
   zones: EnvironmentZone[];
+  nodeTimes: Record<string, string>;
+  // Air conditioners and door counters, listed for their times.
+  otherSensors: { nodeId: string; name: string }[];
+  onSetZoneColor: (areaId: number, color: string) => Promise<void>;
 
   editMode: boolean;
   onEditModeChange: (value: boolean) => void;
@@ -69,6 +75,9 @@ const COPY = {
       `Click the map to place ${name}.`,
 
     sensors: "Sensors",
+    otherSensors: "Air conditioners and door counters",
+    noData: "No data yet",
+    zoneColor: (name: string) => `Colour of ${name}`,
     noSensors: "No sensors have reported yet.",
 
     zoneFor: (name: string) => `Zone for ${name}`,
@@ -109,6 +118,9 @@ const COPY = {
       `คลิกบนแผนผังเพื่อวาง ${name}`,
 
     sensors: "เซนเซอร์",
+    otherSensors: "เครื่องปรับอากาศและตัวนับคนที่ประตู",
+    noData: "ยังไม่มีข้อมูล",
+    zoneColor: (name: string) => `สีของ ${name}`,
     noSensors: "ยังไม่มีเซนเซอร์ส่งข้อมูลเข้ามา",
 
     zoneFor: (name: string) => `โซนของ ${name}`,
@@ -138,6 +150,9 @@ export function SensorEditor({
   language,
   nodes,
   zones,
+  nodeTimes,
+  otherSensors,
+  onSetZoneColor,
   editMode,
   onEditModeChange,
   selectedNodeId,
@@ -151,6 +166,8 @@ export function SensorEditor({
 }: SensorEditorProps) {
   const copy =
     COPY[language];
+
+  const colors = zoneColors(zones);
 
   const [
     error,
@@ -326,6 +343,10 @@ export function SensorEditor({
                       {node.nodeId}
                     </small>
                   )}
+
+                  <small className="sensor-time">
+                    {updatedLabel(nodeTimes[node.nodeId], language) ?? copy.noData}
+                  </small>
                 </div>
 
                 <select
@@ -390,6 +411,23 @@ export function SensorEditor({
             );
           })}
         </ul>
+      )}
+
+      {otherSensors.length > 0 && (
+        <>
+          <h3>{copy.otherSensors}</h3>
+
+          <ul className="zone-list">
+            {otherSensors.map((sensor) => (
+              <li key={sensor.nodeId} className="other-sensor-row">
+                <span>{sensor.name}</span>
+                <small className="sensor-time">
+                  {updatedLabel(nodeTimes[sensor.nodeId], language) ?? copy.noData}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       <h3>{copy.zones}</h3>
@@ -459,6 +497,21 @@ export function SensorEditor({
             >
               {copy.deleteZone}
             </button>
+
+            <div className="zone-swatches" role="group" aria-label={copy.zoneColor(zone.name)}>
+              {Object.entries(PALETTE).map(([key, color]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="zone-swatch"
+                  style={{ background: color.fill }}
+                  aria-label={color[language]}
+                  title={color[language]}
+                  aria-pressed={colors.get(zone.areaId) === color.fill}
+                  onClick={() => void run(() => onSetZoneColor(zone.areaId, key))}
+                />
+              ))}
+            </div>
           </li>
         ))}
       </ul>

@@ -23,6 +23,8 @@ type environmentZoneResponse struct {
 
 	Code string `json:"code"`
 	Name string `json:"name"`
+	// Null until an admin picks one.
+	Color *string `json:"color"`
 
 	AverageLux         *float64 `json:"averageLux"`
 	AverageTemperature *float64 `json:"averageTemperature"`
@@ -66,7 +68,8 @@ SELECT
     code,
     name,
     min_lux,
-    threshold_enabled
+    threshold_enabled,
+    color
 FROM zones
 ORDER BY code;
 `,
@@ -103,6 +106,7 @@ ORDER BY code;
 			&state.response.Name,
 			&state.response.MinLux,
 			&thresholdEnabled,
+			&state.response.Color,
 		); err != nil {
 
 			writeLightingError(

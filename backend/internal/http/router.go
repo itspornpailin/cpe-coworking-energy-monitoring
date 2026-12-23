@@ -246,6 +246,16 @@ func NewRouter(
 					)
 
 					admin.Put(
+						"/admin/zones/{zoneID}/color",
+						environmentHandler.SetColor,
+					)
+
+					admin.Get(
+						"/admin/node-times",
+						nodeHandler.Times,
+					)
+
+					admin.Put(
 						"/admin/nodes/{nodeID}/zone",
 						nodeHandler.SetZone,
 					)

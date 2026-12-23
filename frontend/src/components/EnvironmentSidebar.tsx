@@ -9,6 +9,8 @@ import type {
 
 import {
   zoneColors,
+  zoneStyle,
+  NO_ZONE_COLOR,
 } from "../lib/zones";
 
 import type {
@@ -402,11 +404,7 @@ export function EnvironmentSidebar({
                       <h3>
                         <span
                           className="zone-badge"
-                          style={{
-                            "--zone": colors.get(
-                              zone.areaId,
-                            ),
-                          } as CSSProperties}
+                          style={zoneStyle(colors.get(zone.areaId) ?? NO_ZONE_COLOR) as CSSProperties}
                         >
                           {zone.name}
                         </span>

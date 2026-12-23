@@ -8,6 +8,9 @@ export interface EnvironmentZone {
   code: string;
   name: string;
 
+  // Null until an admin picks one.
+  color?: string | null;
+
   averageLux:
     number | null;
 
