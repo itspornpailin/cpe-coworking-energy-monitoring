@@ -68,7 +68,7 @@ func TestHardwareMessages(t *testing.T) {
 
 	for _, want := range []int{1, 0} {
 		got := ac(fmt.Sprintf(`{"node_id":"3c0f02a3f188","vibration":%d}`, want))
-		if got.IsRunning == nil || *got.IsRunning != (want == 1) ||
+		if got.IsRunning == nil || !*got.IsRunning || // one OFF after one ON is a tie, so it stays ON
 			got.VibrationRaw == nil || *got.VibrationRaw != want {
 			t.Errorf("after vibration %d: ac1 = %+v", want, got)
 		}

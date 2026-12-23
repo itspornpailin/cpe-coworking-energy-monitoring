@@ -1733,7 +1733,8 @@ input[type="checkbox"] {
   transition: left 0.4s ease, top 0.4s ease, opacity 0.15s ease;
 }
 
-.is-fullscreen .plan-zone-square { font-size: 1rem; }
+/* Smaller on short screens, so there is room for every box and speech bubble. */
+.is-fullscreen .plan-zone-square { font-size: clamp(0.7rem, 1.6vh, 0.875rem); }
 
 /* Normal view with a mouse: the boxes fade back until pointed at. Full screen stays solid,
    and touch screens never fade (there is no hover there). */
@@ -1847,3 +1848,130 @@ input[type="checkbox"] {
     width: 900px;
   }
 }
+
+/* Zone colours are picked by the admin, so text takes its colour from --zone-ink and edges
+   are mixed with the theme's text colour to stay visible by day and by night. */
+.plan-zone-name,
+.plan-zone-square-name,
+.zone-badge,
+.plan-assign-zone[aria-pressed="true"] { color: var(--zone-ink, #ffffff); }
+
+.plan-zone-name .pencil-button,
+.plan-zone-square-name .pencil-button { color: inherit; }
+
+.plan-zone-square,
+.plan-assign-zone,
+.zone-badge { border-color: color-mix(in srgb, var(--zone) 70%, var(--text)); }
+
+.plan-legend-chip,
+.plan-assign-zone::before { box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 45%, transparent); }
+
+.plan-node-label.plan-node-time { font-size: 11px; font-weight: 600; }
+
+.sensor-time { color: var(--muted); }
+
+.other-sensor-row { display: flex; justify-content: space-between; gap: 8px; }
+
+.zone-swatches { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; grid-column: 1 / -1; }
+
+.zone-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--text) 45%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.zone-swatch[aria-pressed="true"] { outline: 3px solid var(--text); outline-offset: 2px; }
+
+/* What the capybara says, only in full screen. Drawn like a comic speech bubble. */
+.plan-bubble {
+  --ink: color-mix(in srgb, var(--zone) 25%, var(--text));
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 50%;
+  z-index: 1;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 13em;
+  margin: 0;
+  padding: 0.6em 1em;
+  border: 3px solid var(--ink);
+  /* Slightly uneven corners, as if drawn by hand. */
+  border-radius: 1.9em 1.5em 2em 1.6em / 1.6em 1.9em 1.5em 2em;
+  background: var(--surface);
+  box-shadow: 4px 4px 0 var(--ink);
+  color: var(--text);
+  font-weight: 700;
+  line-height: 1.3;
+  transform: translateX(-50%);
+}
+
+/* The tail: a turned square that shows two of its outlined sides. */
+.plan-bubble::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  top: calc(100% - 7px);
+  left: calc(50% - 7px);
+  width: 14px;
+  height: 14px;
+  border: solid var(--ink);
+  border-width: 0 3px 3px 0;
+  background: var(--surface);
+  transform: rotate(45deg);
+}
+
+/* Beside the box the tail is level with the capybara's face, 5em down the box. */
+.plan-bubble.is-right,
+.plan-bubble.is-left { --tail: 50%; top: 5em; bottom: auto; transform: translateY(calc(-1 * var(--tail))); }
+
+.plan-bubble.is-low { --tail: 30%; }
+
+.plan-bubble.is-high { --tail: 70%; }
+
+.plan-bubble.is-right { left: calc(100% + 14px); }
+
+.plan-bubble.is-left { right: calc(100% + 14px); left: auto; }
+
+.plan-bubble.is-right::after,
+.plan-bubble.is-left::after { top: calc(var(--tail) - 7px); }
+
+.plan-bubble.is-right::after {
+  left: -7px;
+  border-width: 0 0 3px 3px;
+}
+
+.plan-bubble.is-left::after {
+  left: calc(100% - 7px);
+  border-width: 3px 3px 0 0;
+}
+
+/* Above, slid towards one side; the tail stays over the box. */
+.plan-bubble.is-start { left: 15%; }
+.plan-bubble.is-end { left: 85%; }
+.plan-bubble.is-start::after { left: calc(75% - 7px); }
+.plan-bubble.is-end::after { left: calc(25% - 7px); }
+
+/* Asleep: a dream, so two little circles lead to the capybara instead of a tail. */
+.plan-bubble.is-thought::after,
+.plan-bubble.is-thought::before {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--surface);
+  transform: none;
+}
+
+.plan-bubble.is-thought::after { width: 11px; height: 11px; }
+.plan-bubble.is-thought::before { width: 7px; height: 7px; }
+
+.plan-bubble.is-thought:not(.is-right, .is-left)::after { top: calc(100% + 2px); left: 46%; }
+.plan-bubble.is-thought:not(.is-right, .is-left)::before { top: calc(100% + 13px); left: 50%; }
+.plan-bubble.is-thought.is-right::after { top: calc(var(--tail) - 6px); left: -13px; }
+.plan-bubble.is-thought.is-right::before { top: calc(var(--tail) - 2px); left: -19px; }
+.plan-bubble.is-thought.is-left::after { top: calc(var(--tail) - 6px); left: calc(100% + 2px); }
+.plan-bubble.is-thought.is-left::before { top: calc(var(--tail) - 2px); left: calc(100% + 12px); }

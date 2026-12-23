@@ -9,6 +9,8 @@ import {
   createZone,
   deleteZone,
   getNodeLabels,
+  getNodeTimes,
+  setZoneColor,
   renameNode,
   renameZone,
   setNodePosition,
@@ -659,6 +661,17 @@ function App() {
     }
   }
 
+  async function handleSetZoneColor(
+    areaId: number,
+    color: string,
+  ) {
+    try {
+      await setZoneColor(areaId, color);
+    } finally {
+      await loadEnvironment();
+    }
+  }
+
   async function handleDeleteZone(
     areaId: number,
   ) {
@@ -671,6 +684,27 @@ function App() {
 
   const isAdmin =
     auth.role === "admin";
+
+  const [nodeTimes, setNodeTimes] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!isAdmin) {
+      return;
+    }
+
+    const controller = new AbortController();
+    // A failed poll keeps the last times; they visibly stop moving.
+    const load = () =>
+      getNodeTimes(controller.signal).then(setNodeTimes, () => {});
+
+    void load();
+    const timer = window.setInterval(load, 2_000);
+
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
+  }, [isAdmin]);
 
   // A guest (or a logged-out admin) who opens an admin section sees the overview.
   const tab: TabId =
@@ -794,6 +828,7 @@ function App() {
 
         <div className="digital-twin-layout">
           <RoomPlanPanel
+            nodeTimes={isAdmin ? nodeTimes : undefined}
             language={language}
             zones={
               environmentZones
@@ -901,6 +936,16 @@ function App() {
             }
             zones={
               environmentZones
+            }
+            nodeTimes={nodeTimes}
+            otherSensors={[...acUnits, ...(occupancy?.doors ?? [])].map(
+              (sensor) => ({
+                nodeId: sensor.nodeId,
+                name: ownNames[sensor.nodeId] ?? sensor.name,
+              }),
+            )}
+            onSetZoneColor={
+              handleSetZoneColor
             }
             editMode={editMode}
             onEditModeChange={

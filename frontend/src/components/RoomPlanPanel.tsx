@@ -35,6 +35,8 @@ import {
 import {
   NO_ZONE_COLOR,
   zoneColors,
+  zoneInk,
+  zoneStyle,
 } from "../lib/zones";
 
 import type {
@@ -45,10 +47,11 @@ import type {
 
 import type { Occupancy } from "../types/occupancy";
 import { translations } from "../i18n/translations";
-import { squareSpot, type Rect } from "../lib/squareSpot";
+import { bubbleSpot, squareSpot, type BubbleSide, type Rect } from "../lib/squareSpot";
 import { useSize } from "../lib/useSize";
 import { FULLSCREEN_COPY } from "../lib/fullscreenCopy";
 import { ZoneSquare } from "./ZoneSquare";
+import { updatedLabel } from "../lib/updatedLabel";
 
 import {
   LUX_SCALE,
@@ -98,6 +101,8 @@ interface RoomPlanPanelProps {
 
   // People in the room and where the two door counters are. Shown on both maps.
   occupancy?: Occupancy | null;
+  // Admins only: when the server last heard from each sensor.
+  nodeTimes?: Record<string, string>;
 
   // Admins also see how many sensors are not on the plan yet.
   isAdmin?: boolean;
@@ -340,6 +345,7 @@ export function RoomPlanPanel({
   nodes,
   acUnits = [],
   occupancy = null,
+  nodeTimes,
   isAdmin = false,
   editing,
   onEditModeChange,
@@ -348,6 +354,9 @@ export function RoomPlanPanel({
 }: RoomPlanPanelProps) {
   const copy =
     COPY[language];
+
+  const timeLabel = (nodeId: string) =>
+    updatedLabel(nodeTimes?.[nodeId], language);
 
   const locale =
     language === "th"
@@ -573,6 +582,7 @@ export function RoomPlanPanel({
   // Zone boxes sit near their zone's label but clear of sensors, air conditioners and each
   // other. Sizes come from the screen, so this holds at any map, window or font size.
   const boxSpots = new Map<number, readonly [number, number]>();
+  const bubbleSides = new Map<number, BubbleSide>();
 
   if (editing === undefined && mapSize) {
     const scale = mapSize.width / PLAN_WIDTH;
@@ -592,34 +602,70 @@ export function RoomPlanPanel({
       up: number,
       right: number,
       down: number,
-    ): Rect => [
-      x - left / scale,
-      y - up / scale,
-      x + right / scale,
-      y + down / scale,
-    ];
+    ): Rect => {
+      // Markers and their labels grow with the map, but never get smaller than this on screen.
+      const per = Math.min(scale, 1);
+
+      return [x - left / per, y - up / per, x + right / per, y + down / per];
+    };
+
+    const acObstacles: Rect[] = acUnits.flatMap((unit) =>
+      unit.x !== null && unit.y !== null
+        ? [
+            // The time sits beside the bar, on the side facing into the room.
+            around(
+              unit.x,
+              unit.y,
+              nodeTimes && unit.x > PLAN_WIDTH - 60 ? 88 : 20,
+              20,
+              nodeTimes && unit.x <= PLAN_WIDTH - 60 ? 88 : 20,
+              22,
+            ),
+          ]
+        : [],
+    );
 
     const obstacles: Rect[] = [
       ...placed.map((node) =>
-        around(node.x, node.y, 38, 14, 38, 36),
+        // Admins also see the time line under the number.
+        around(node.x, node.y, 38, 14, 38, nodeTimes ? 40 : 36),
       ),
-      ...acUnits.flatMap((unit) =>
-        unit.x !== null && unit.y !== null
-          ? [around(unit.x, unit.y, 20, 20, 20, 20)]
+      // Door counters: the dot, and for admins the time under it.
+      ...(occupancy?.doors ?? []).flatMap((door) =>
+        door.x !== null && door.y !== null
+          ? [nodeTimes ? around(door.x, door.y, 52, 8, 52, 22) : around(door.x, door.y, 8, 8, 8, 8)]
           : [],
       ),
+      ...acObstacles,
     ];
+
+    // Each box is placed together with its bubble, so later ones keep clear of both.
+    // Air conditioners are drawn only on the temperature layer, so only there do they
+    // take up room.
+    const visible = obstacles.filter(
+      (rect) => layer === "temperature" || !acObstacles.includes(rect),
+    );
 
     const taken: Rect[] = [];
 
     for (const [group, [x, y]] of nameSpots) {
+      const bubbleAt = (rect: Rect) => bubbleSpot(rect, [...visible, ...taken]);
+
       const [sx, sy, rect] = squareSpot(
         [x, y],
         size,
-        obstacles,
+        visible,
         taken,
         (px, py) => zoneAt(px, py) === group,
+        fullscreen ? (box) => bubbleAt(box)[2] : undefined,
       );
+
+      if (fullscreen) {
+        const [side, bubble] = bubbleAt(rect);
+
+        bubbleSides.set(group, side);
+        taken.push(bubble);
+      }
 
       taken.push(rect);
       boxSpots.set(group, [sx, sy]);
@@ -1347,6 +1393,11 @@ export function RoomPlanPanel({
                           ? undefined
                           : (info?.color ??
                             NO_ZONE_COLOR),
+                        // A light dot needs a dark ring to stand out on the drawing.
+                        stroke:
+                          !node.stale && info && zoneInk(info.color) !== "#ffffff"
+                            ? zoneInk(info.color)
+                            : undefined,
                       }}
                     />
 
@@ -1359,6 +1410,12 @@ export function RoomPlanPanel({
                         node,
                       )}
                     </text>
+
+                    {timeLabel(node.nodeId) && (
+                      <text className="plan-node-label plan-node-time" y="36" textAnchor="middle">
+                        {timeLabel(node.nodeId)}
+                      </text>
+                    )}
                   </g>
                 );
               })}
@@ -1446,6 +1503,17 @@ export function RoomPlanPanel({
                             ? copy.acOn
                             : copy.acOff}
                       </text>
+
+                      {timeLabel(unit.nodeId) && (
+                        <text
+                          className="plan-node-label plan-node-time"
+                          y="18"
+                          x={unit.x > PLAN_WIDTH - 60 ? -11 : 11}
+                          textAnchor={unit.x > PLAN_WIDTH - 60 ? "end" : "start"}
+                        >
+                          {timeLabel(unit.nodeId)}
+                        </text>
+                      )}
                     </g>
                   );
                 })}
@@ -1481,6 +1549,11 @@ export function RoomPlanPanel({
                   {/* The dot is too small to grab; this widens the target while moving. */}
                   {editing && <circle r="14" fill="transparent" />}
                   <circle className="plan-door-dot" r="4.5" />
+                  {timeLabel(door.nodeId) && (
+                    <text className="plan-node-label plan-node-time" y="18" textAnchor="middle">
+                      {timeLabel(door.nodeId)}
+                    </text>
+                  )}
                 </g>
               ))}
             </svg>
@@ -1531,6 +1604,7 @@ export function RoomPlanPanel({
                       nameNode={renameNode ?? undefined}
                       interactive={renameNode !== null}
                       showMood={fullscreen}
+                      bubbleSide={bubbleSides.get(group)}
                       color={info.color}
                       left={`${(sx / PLAN_WIDTH) * 100}%`}
                       top={`${(sy / PLAN_HEIGHT) * 100}%`}
@@ -1550,9 +1624,7 @@ export function RoomPlanPanel({
                     style={{
                       left: `${(x / PLAN_WIDTH) * 100}%`,
                       top: `${(y / PLAN_HEIGHT) * 100}%`,
-                      "--zone":
-                        info?.color ??
-                        NO_ZONE_COLOR,
+                      ...zoneStyle(info?.color ?? NO_ZONE_COLOR),
                     } as CSSProperties}
                   >
                     {renameNode ??
@@ -1626,9 +1698,7 @@ export function RoomPlanPanel({
                 key={choice.id ?? "none"}
                 type="button"
                 className="plan-assign-zone"
-                style={{
-                  "--zone": choice.color,
-                } as CSSProperties}
+                style={zoneStyle(choice.color ?? NO_ZONE_COLOR) as CSSProperties}
                 aria-pressed={
                   picked.zoneId ===
                   choice.id

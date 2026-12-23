@@ -1,10 +1,19 @@
-import type { CSSProperties, ReactNode, Ref } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 
 import type { Language } from "../i18n/translations";
+import { BUBBLES } from "../lib/bubbles";
+import type { BubbleSide } from "../lib/squareSpot";
 import { studyMood } from "../lib/studyMood";
+import { zoneStyle } from "../lib/zones";
 import type { EnvironmentZone } from "../types/environment";
 import { FULLSCREEN_COPY } from "../lib/fullscreenCopy";
 import { Capybara } from "./Capybara";
+
+// Each line stays up this long. Zones are offset so they do not change together.
+const BUBBLE_SECONDS = 8;
+
+const bubbleTurn = (zoneId: number) =>
+  Math.floor((Date.now() / 1000 + zoneId * 3) / BUBBLE_SECONDS);
 
 // The zone's conditions on the map: name, Lux, °C and the Normal / Too dark badge. In full
 // screen it also shows a capybara that says whether the light is good for studying.
@@ -17,6 +26,7 @@ export function ZoneSquare({
   left,
   top,
   showMood,
+  bubbleSide = "above",
   interactive,
   measureRef,
 }: {
@@ -29,6 +39,7 @@ export function ZoneSquare({
   left: string;
   top: string;
   showMood: boolean;
+  bubbleSide?: BubbleSide;
   // True when the name holds a control, so screen readers should reach it.
   interactive: boolean;
   measureRef?: Ref<HTMLDivElement>;
@@ -36,13 +47,33 @@ export function ZoneSquare({
   const copy = FULLSCREEN_COPY[language];
   const mood = studyMood(zone.averageLux, zone.minLux);
 
+  const [turn, setTurn] = useState(() => bubbleTurn(zone.areaId));
+
+  useEffect(() => {
+    if (!showMood) {
+      return;
+    }
+
+    const timer = window.setInterval(() => setTurn(bubbleTurn(zone.areaId)), 1_000);
+
+    return () => window.clearInterval(timer);
+  }, [showMood, zone.areaId]);
+
+  const lines = BUBBLES[language][mood];
+
   return (
     <div
       ref={measureRef}
       className="plan-zone-square"
       aria-hidden={interactive ? undefined : "true"}
-      style={{ left, top, "--zone": color } as CSSProperties}
+      style={{ left, top, ...zoneStyle(color) } as CSSProperties}
     >
+      {showMood && (
+        <p className={`plan-bubble is-${bubbleSide}${mood === "sleeping" ? " is-thought" : ""}`}>
+          {lines[(turn + zone.areaId) % lines.length]}
+        </p>
+      )}
+
       <p className="plan-zone-square-name">{nameNode ?? name}</p>
 
       {showMood && (
