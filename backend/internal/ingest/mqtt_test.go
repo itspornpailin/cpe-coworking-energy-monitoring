@@ -31,6 +31,21 @@ func TestClientIDIsUnique(t *testing.T) {
 	}
 }
 
+func TestChooseTimestamp(t *testing.T) {
+	now := time.Now()
+	near := now.Add(-time.Minute)
+
+	if got := chooseTimestamp(&near); !got.Equal(near) {
+		t.Errorf("a time one minute old became %v", got)
+	}
+
+	for _, bad := range []time.Time{{}, now.Add(-time.Hour), now.Add(24 * time.Hour)} {
+		if got := chooseTimestamp(&bad); got.Sub(now).Abs() > time.Second {
+			t.Errorf("%v was accepted as %v", bad, got)
+		}
+	}
+}
+
 // The payloads are the ones in the hardware team's mapping sheet.
 // Runs only against a throwaway database that has the migrations applied:
 // TEST_DATABASE_URL=postgres://... go test ./internal/ingest

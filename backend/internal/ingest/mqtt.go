@@ -415,13 +415,19 @@ func canonicalDoorNodeID(value string) string {
 	return value
 }
 
+// maxClockSkew is how far a message's own timestamp may be from the server
+// clock. The broker is public, so a sender must not choose which hour to write.
+const maxClockSkew = 5 * time.Minute
+
 func chooseTimestamp(
 	value *time.Time,
 ) time.Time {
-	if value == nil ||
-		value.IsZero() {
+	now := time.Now().UTC()
 
-		return time.Now().UTC()
+	if value == nil ||
+		value.Sub(now).Abs() > maxClockSkew {
+
+		return now
 	}
 
 	return value.UTC()

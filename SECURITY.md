@@ -6,7 +6,7 @@ Scope agreed: deployed on a **university host** (the university controls the pro
 
 | Safeguard | Where | How it was checked |
 |---|---|---|
-| Login lockout: 5 failed tries per username and 20 per IP in 15 minutes, then `429` with `Retry-After` | `auth/limiter.go`, `handler/auth_handler.go` | Unit tests; curl against a throwaway server: 6th wrong try for one username gave 429, a different username still logged in, 20 failures from one IP blocked the real admin |
+| Login lockout: 5 failed tries per username from one IP, 50 per username and 20 per IP in 15 minutes, then `429` with `Retry-After`; one password check at a time | `auth/limiter.go`, `handler/auth_handler.go` | Unit tests; curl against a throwaway server: 6th wrong try for one username gave 429, a different username still logged in, 20 failures from one IP blocked the real admin |
 | `X-Forwarded-For` ignored unless `TRUST_PROXY=true` | `config`, `router.go` | curl with a faked `X-Forwarded-For` did not bypass the IP limit |
 | CSRF defence: writes (POST/PUT/PATCH/DELETE) from any `Origin` other than `FRONTEND_ORIGIN` get `403` | `middleware/security.go` | Unit tests; curl with a valid admin cookie: evil origin and `null` gave 403, the dashboard origin and no `Origin` gave 201 |
 | Security headers on every API response: `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, CSP `default-src 'none'`, HSTS in production only | `middleware/security.go` | Unit tests; curl in development and production mode |

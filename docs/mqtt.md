@@ -268,6 +268,8 @@ The Go backend will update the current room occupancy after validating the event
 
 All hardware timestamps should use ISO 8601.
 
+The server uses a message's `timestamp` only if it is within 5 minutes of the server clock. Otherwise, or when there is none, it uses its own time.
+
 Preferred example:
 
 ```text

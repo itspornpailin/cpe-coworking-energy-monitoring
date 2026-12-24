@@ -405,47 +405,44 @@ func (s *Store) Run(ctx context.Context) {
 }
 
 func (s *Store) FlushClosedHours(ctx context.Context) error {
-	cutoff := time.Now().UTC().Truncate(time.Hour)
+	return s.flushBefore(ctx, time.Now().UTC().Truncate(time.Hour))
+}
 
-	type pending struct {
-		key    string
-		bucket hourlyBucket
-	}
+// FlushAll also saves the hour still running. Call it before shutting down.
+func (s *Store) FlushAll(ctx context.Context) error {
+	return s.flushBefore(ctx, time.Now().UTC().Add(time.Hour))
+}
 
-	var items []pending
+// flushBefore takes each bucket out before saving it, because persistBucket
+// adds to the saved row: saving one bucket twice would count it twice.
+func (s *Store) flushBefore(ctx context.Context, cutoff time.Time) error {
+	s.mu.Lock()
 
-	s.mu.RLock()
+	items := make(map[string]*hourlyBucket)
 
 	for key, bucket := range s.buckets {
 		if bucket.Hour.Before(cutoff) {
-			items = append(items, pending{
-				key:    key,
-				bucket: *bucket,
-			})
+			items[key] = bucket
+			delete(s.buckets, key)
 		}
 	}
 
-	s.mu.RUnlock()
+	s.mu.Unlock()
 
-	for _, item := range items {
-		if err := s.persistBucket(ctx, &item.bucket); err != nil {
-			return err
+	var failed error
+
+	for key, bucket := range items {
+		if err := s.persistBucket(ctx, bucket); err != nil {
+			failed = err
+
+			// Keep it for the next attempt.
+			s.mu.Lock()
+			s.buckets[key] = bucket
+			s.mu.Unlock()
 		}
-
-		s.mu.Lock()
-
-		current, exists := s.buckets[item.key]
-
-		if exists &&
-			current.SampleCount == item.bucket.SampleCount {
-
-			delete(s.buckets, item.key)
-		}
-
-		s.mu.Unlock()
 	}
 
-	return nil
+	return failed
 }
 
 func (s *Store) ensureNode(
@@ -560,7 +557,7 @@ func (s *Store) persistBucket(
 	_, err := s.db.Exec(
 		ctx,
 		`
-INSERT INTO sensor_hourly_logs (
+INSERT INTO sensor_hourly_logs AS saved (
     node_id,
     temperature_c,
     light_lux,
@@ -577,13 +574,18 @@ ON CONFLICT (
     node_id,
     recorded_at
 )
+-- A restart splits an hour into two saves, so combine them by sample count.
 DO UPDATE SET
-    temperature_c = EXCLUDED.temperature_c,
-    light_lux = EXCLUDED.light_lux,
-    vibration_raw = EXCLUDED.vibration_raw,
-    is_running = EXCLUDED.is_running,
-    ac_on_minutes = EXCLUDED.ac_on_minutes,
-    sample_count = EXCLUDED.sample_count;
+    temperature_c = COALESCE((saved.temperature_c * saved.sample_count + EXCLUDED.temperature_c * EXCLUDED.sample_count)
+        / NULLIF(saved.sample_count + EXCLUDED.sample_count, 0), EXCLUDED.temperature_c, saved.temperature_c),
+    light_lux = COALESCE((saved.light_lux * saved.sample_count + EXCLUDED.light_lux * EXCLUDED.sample_count)
+        / NULLIF(saved.sample_count + EXCLUDED.sample_count, 0), EXCLUDED.light_lux, saved.light_lux),
+    vibration_raw = COALESCE((saved.vibration_raw * saved.sample_count + EXCLUDED.vibration_raw * EXCLUDED.sample_count)
+        / NULLIF(saved.sample_count + EXCLUDED.sample_count, 0), EXCLUDED.vibration_raw, saved.vibration_raw),
+    is_running = COALESCE(EXCLUDED.is_running, saved.is_running),
+    ac_on_minutes = COALESCE((saved.ac_on_minutes * saved.sample_count + EXCLUDED.ac_on_minutes * EXCLUDED.sample_count)
+        / NULLIF(saved.sample_count + EXCLUDED.sample_count, 0), EXCLUDED.ac_on_minutes, saved.ac_on_minutes),
+    sample_count = saved.sample_count + EXCLUDED.sample_count;
 `,
 		bucket.NodeID,
 		temperature,

@@ -83,6 +83,10 @@ import {
   useTab,
   type TabId,
 } from "./lib/tabs";
+import { poll } from "./lib/poll";
+
+// Sensors report every 1 to 15 minutes, so 10 seconds is fresh enough.
+const POLL_MS = 10_000;
 
 import type {
   Language,
@@ -456,25 +460,13 @@ function App() {
     const controller =
       new AbortController();
 
-    void loadEnvironment(
-      controller.signal,
+    const stop = poll(
+      () => void loadEnvironment(controller.signal),
+      POLL_MS,
     );
 
-    const intervalId =
-      window.setInterval(
-        () => {
-          void loadEnvironment(
-            controller.signal,
-          );
-        },
-        2_000,
-      );
-
     return () => {
-      window.clearInterval(
-        intervalId,
-      );
-
+      stop();
       controller.abort();
     };
   }, [loadEnvironment]);
@@ -698,12 +690,11 @@ function App() {
     const load = () =>
       getNodeTimes(controller.signal).then(setNodeTimes, () => {});
 
-    void load();
-    const timer = window.setInterval(load, 2_000);
+    const stop = poll(load, POLL_MS);
 
     return () => {
+      stop();
       controller.abort();
-      window.clearInterval(timer);
     };
   }, [isAdmin]);
 
