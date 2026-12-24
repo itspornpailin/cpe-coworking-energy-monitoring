@@ -17,14 +17,15 @@ import type {
 
 import { EditableName } from "./EditableName";
 
-import { updatedLabel } from "../lib/updatedLabel";
+import { timeLines } from "../lib/updatedLabel";
+import type { NodeTimes } from "../api/admin";
 import { PALETTE, zoneColors } from "../lib/zones";
 interface SensorEditorProps {
   language: Language;
 
   nodes: EnvironmentNode[];
   zones: EnvironmentZone[];
-  nodeTimes: Record<string, string>;
+  nodeTimes: NodeTimes;
   // Air conditioners and door counters, listed for their times.
   otherSensors: { nodeId: string; name: string }[];
   onSetZoneColor: (areaId: number, color: string) => Promise<void>;
@@ -345,7 +346,7 @@ export function SensorEditor({
                   )}
 
                   <small className="sensor-time">
-                    {updatedLabel(nodeTimes[node.nodeId], language) ?? copy.noData}
+                    {timeLines(nodeTimes[node.nodeId], language).join(" · ") || copy.noData}
                   </small>
                 </div>
 
@@ -422,7 +423,7 @@ export function SensorEditor({
               <li key={sensor.nodeId} className="other-sensor-row">
                 <span>{sensor.name}</span>
                 <small className="sensor-time">
-                  {updatedLabel(nodeTimes[sensor.nodeId], language) ?? copy.noData}
+                  {timeLines(nodeTimes[sensor.nodeId], language).join(" · ") || copy.noData}
                 </small>
               </li>
             ))}

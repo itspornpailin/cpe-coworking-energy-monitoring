@@ -5,8 +5,16 @@ import (
 	"time"
 )
 
-// Times returns when the server last heard from each sensor. A node with no message is left
-// out. Doors only send when someone passes, so theirs comes from the stored events.
+// nodeTime is when a sensor's shown value last changed hands (updated) and when the server
+// last heard from it (received). They differ only for air conditioners, whose ON/OFF is
+// decided once every ten minutes.
+type nodeTime struct {
+	Updated  time.Time `json:"updated"`
+	Received time.Time `json:"received"`
+}
+
+// Times returns both for each sensor. A node with no message is left out. Doors only send
+// when someone passes, so theirs comes from the stored events.
 func (h *NodeHandler) Times(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.db.Query(r.Context(), `
 SELECT n.node_id, (SELECT MAX(e.received_at) FROM occupancy_events e WHERE e.node_id = n.node_id)
@@ -18,7 +26,7 @@ WHERE n.is_active;`)
 	}
 	defer rows.Close()
 
-	times := map[string]time.Time{}
+	times := map[string]nodeTime{}
 
 	for rows.Next() {
 		var nodeID string
@@ -30,9 +38,13 @@ WHERE n.is_active;`)
 		}
 
 		if reading, ok := h.live.Get(nodeID); ok {
-			times[nodeID] = reading.ReceivedAt
+			updated := reading.DecidedAt
+			if updated.IsZero() {
+				updated = reading.ReceivedAt
+			}
+			times[nodeID] = nodeTime{Updated: updated, Received: reading.ReceivedAt}
 		} else if doorEvent != nil {
-			times[nodeID] = *doorEvent
+			times[nodeID] = nodeTime{Updated: *doorEvent, Received: *doorEvent}
 		}
 	}
 

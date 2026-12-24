@@ -23,6 +23,7 @@ export function ZoneSquare({
   name,
   nameNode,
   color,
+  fit = 1,
   left,
   top,
   showMood,
@@ -36,10 +37,12 @@ export function ZoneSquare({
   // Replaces the plain name, for the admin's rename pencil.
   nameNode?: ReactNode;
   color: string;
+  // Below 1 when the map has no room for the box at full size.
+  fit?: number;
   left: string;
   top: string;
   showMood: boolean;
-  bubbleSide?: BubbleSide;
+  bubbleSide?: BubbleSide | null;
   // True when the name holds a control, so screen readers should reach it.
   interactive: boolean;
   measureRef?: Ref<HTMLDivElement>;
@@ -66,9 +69,9 @@ export function ZoneSquare({
       ref={measureRef}
       className="plan-zone-square"
       aria-hidden={interactive ? undefined : "true"}
-      style={{ left, top, ...zoneStyle(color) } as CSSProperties}
+      style={{ left, top, "--fit": fit, ...zoneStyle(color) } as CSSProperties}
     >
-      {showMood && (
+      {showMood && bubbleSide !== null && (
         <p className={`plan-bubble is-${bubbleSide}${mood === "sleeping" ? " is-thought" : ""}`}>
           {lines[(turn + zone.areaId) % lines.length]}
         </p>

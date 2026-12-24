@@ -1,4 +1,5 @@
 import {
+  useMemo,
   useEffect,
   useRef,
   useState,
@@ -47,11 +48,12 @@ import type {
 
 import type { Occupancy } from "../types/occupancy";
 import { translations } from "../i18n/translations";
-import { bubbleSpot, squareSpot, type BubbleSide, type Rect } from "../lib/squareSpot";
+import { bubbleSpot, coveredArea, labelSpot, squareSpot, type LabelSide, type BubbleSide, type Rect } from "../lib/squareSpot";
 import { useSize } from "../lib/useSize";
 import { FULLSCREEN_COPY } from "../lib/fullscreenCopy";
 import { ZoneSquare } from "./ZoneSquare";
-import { updatedLabel } from "../lib/updatedLabel";
+import { timeLines } from "../lib/updatedLabel";
+import type { NodeTimes } from "../api/admin";
 
 import {
   LUX_SCALE,
@@ -102,7 +104,7 @@ interface RoomPlanPanelProps {
   // People in the room and where the two door counters are. Shown on both maps.
   occupancy?: Occupancy | null;
   // Admins only: when the server last heard from each sensor.
-  nodeTimes?: Record<string, string>;
+  nodeTimes?: NodeTimes;
 
   // Admins also see how many sensors are not on the plan yet.
   isAdmin?: boolean;
@@ -355,9 +357,6 @@ export function RoomPlanPanel({
   const copy =
     COPY[language];
 
-  const timeLabel = (nodeId: string) =>
-    updatedLabel(nodeTimes?.[nodeId], language);
-
   const locale =
     language === "th"
       ? "th-TH"
@@ -456,6 +455,26 @@ export function RoomPlanPanel({
 
   const openerRef =
     useRef<SVGGElement | null>(null);
+
+  // The marker being pointed at or focused. Its name shows above it, clear of the cursor.
+  const [tip, setTip] = useState<{ id: string; x: number; y: number; title: string } | null>(null);
+
+  const tipProps = (id: string, x: number, y: number, title: string) => {
+    const show = () => setTip({ id, x, y, title });
+    const hide = () => setTip(null);
+
+    return {
+      onPointerEnter: show,
+      onPointerLeave: hide,
+      onFocus: show,
+      onBlur: hide,
+      onKeyUp: (event: { key: string }) => {
+        if (event.key === "Escape") {
+          hide();
+        }
+      },
+    };
+  };
 
   const [
     assignFailed,
@@ -579,98 +598,6 @@ export function RoomPlanPanel({
   const { spots: nameSpots, zoneAt } =
     labelLayout(sites, groups);
 
-  // Zone boxes sit near their zone's label but clear of sensors, air conditioners and each
-  // other. Sizes come from the screen, so this holds at any map, window or font size.
-  const boxSpots = new Map<number, readonly [number, number]>();
-  const bubbleSides = new Map<number, BubbleSide>();
-
-  if (editing === undefined && mapSize) {
-    const scale = mapSize.width / PLAN_WIDTH;
-    const gap = 8;
-    const box = boxSize ?? { width: 130, height: 90 };
-
-    const size = {
-      w: (box.width + gap) / scale,
-      h: (box.height + gap) / scale,
-    };
-
-    // A sensor is its dot plus the lux number under it; an air conditioner is an icon.
-    const around = (
-      x: number,
-      y: number,
-      left: number,
-      up: number,
-      right: number,
-      down: number,
-    ): Rect => {
-      // Markers and their labels grow with the map, but never get smaller than this on screen.
-      const per = Math.min(scale, 1);
-
-      return [x - left / per, y - up / per, x + right / per, y + down / per];
-    };
-
-    const acObstacles: Rect[] = acUnits.flatMap((unit) =>
-      unit.x !== null && unit.y !== null
-        ? [
-            // The time sits beside the bar, on the side facing into the room.
-            around(
-              unit.x,
-              unit.y,
-              nodeTimes && unit.x > PLAN_WIDTH - 60 ? 88 : 20,
-              20,
-              nodeTimes && unit.x <= PLAN_WIDTH - 60 ? 88 : 20,
-              22,
-            ),
-          ]
-        : [],
-    );
-
-    const obstacles: Rect[] = [
-      ...placed.map((node) =>
-        // Admins also see the time line under the number.
-        around(node.x, node.y, 38, 14, 38, nodeTimes ? 40 : 36),
-      ),
-      // Door counters: the dot, and for admins the time under it.
-      ...(occupancy?.doors ?? []).flatMap((door) =>
-        door.x !== null && door.y !== null
-          ? [nodeTimes ? around(door.x, door.y, 52, 8, 52, 22) : around(door.x, door.y, 8, 8, 8, 8)]
-          : [],
-      ),
-      ...acObstacles,
-    ];
-
-    // Each box is placed together with its bubble, so later ones keep clear of both.
-    // Air conditioners are drawn only on the temperature layer, so only there do they
-    // take up room.
-    const visible = obstacles.filter(
-      (rect) => layer === "temperature" || !acObstacles.includes(rect),
-    );
-
-    const taken: Rect[] = [];
-
-    for (const [group, [x, y]] of nameSpots) {
-      const bubbleAt = (rect: Rect) => bubbleSpot(rect, [...visible, ...taken]);
-
-      const [sx, sy, rect] = squareSpot(
-        [x, y],
-        size,
-        visible,
-        taken,
-        (px, py) => zoneAt(px, py) === group,
-        fullscreen ? (box) => bubbleAt(box)[2] : undefined,
-      );
-
-      if (fullscreen) {
-        const [side, bubble] = bubbleAt(rect);
-
-        bubbleSides.set(group, side);
-        taken.push(bubble);
-      }
-
-      taken.push(rect);
-      boxSpots.set(group, [sx, sy]);
-    }
-  }
 
   const updatedTimes =
     nodes
@@ -762,6 +689,162 @@ export function RoomPlanPanel({
       ? `${value.toFixed(1)} °C`
       : `${Math.round(value)} lx`;
   }
+
+  // Every label on the map is placed in one pass, so that none has to cover another: first
+  // the text of each marker, then the zone boxes (or name tags) around it.
+  const scale = mapSize ? mapSize.width / PLAN_WIDTH : 1;
+  // In drawing units, but never under 11px on screen.
+  const font = Math.max(14, 11 / scale);
+
+  // The markers themselves cannot move. Air conditioners are drawn on the temperature layer only.
+  const shownAcs = layer === "temperature" ? placedAcs : [];
+  const dot = (x: number, y: number, w: number, h: number): Rect => [x - w, y - h, x + w, y + h];
+  const covered: Rect[] = [
+    ...placed.map((node) => dot(node.x, node.y, 11, 11)),
+    ...shownAcs.map((unit) => dot(unit.x, unit.y, 8, 26)),
+    ...placedDoors.map((door) => dot(door.x, door.y, 6, 6)),
+  ];
+
+  type MarkerText = { x: number; y: number; font: number; text: string };
+  const markerText = new Map<string, MarkerText>();
+
+  // Full size where that fits beside the marker, smaller where it does not.
+  const write = (
+    marker: { nodeId: string; x: number; y: number },
+    reach: readonly [number, number],
+    sides: readonly LabelSide[],
+    text: string,
+  ) => {
+    const fonts = [font, font * 0.82];
+    const sizes = fonts.map((each) => ({ w: text.length * each * 0.58, h: each * 1.1 }));
+    const { size, rect } = labelSpot([marker.x, marker.y], reach, sizes, sides, covered);
+
+    covered.push(rect);
+    markerText.set(marker.nodeId, {
+      x: (rect[0] + rect[2]) / 2 - marker.x,
+      y: rect[1] - marker.y + fonts[size] * 0.88,
+      font: fonts[size],
+      text,
+    });
+  };
+
+  for (const node of placed) {
+    write(node, [11, 11], ["below", "above", "right", "left"], markerLabel(node));
+  }
+
+  for (const unit of shownAcs) {
+    const state = unit.running === null ? "\u2014" : unit.running ? copy.acOn : copy.acOff;
+    // Beside the bar, on the side facing into the room, when that is free.
+    const inward: LabelSide[] = unit.x > PLAN_WIDTH - 60 ? ["left", "right"] : ["right", "left"];
+
+    write(unit, [10, 27], [...inward, "below", "above"], state);
+  }
+
+  // Zone boxes sit near their zone's label. Sizes come from the screen, so this holds at any
+  // map, window or font size.
+  const placeBoxes = (fit: number) => {
+    const spots = new Map<number, readonly [number, number]>();
+    // null: the box has no room for its speech bubble.
+    const bubbles = new Map<number, BubbleSide | null>();
+    const taken: Rect[] = [];
+    let hidden = 0;
+    let silent = 0;
+
+    if (mapSize) {
+      const gap = 8;
+      const box = boxSize ?? { width: 130, height: 90 };
+
+      for (const [group, [x, y]] of nameSpots) {
+        const info = zoneInfo.get(group);
+        const boxed = editing === undefined && info !== undefined;
+        // While sensors are being moved, only a name tag is shown.
+        const size = boxed
+          ? { w: (box.width * fit + gap) / scale, h: (box.height * fit + gap) / scale }
+          : {
+              w: ((info?.zone.name ?? copy.noZone).length * 8 + 40 + gap) / scale,
+              h: (26 + gap) / scale,
+            };
+        const others = [...covered, ...taken];
+        const bubbleAt = (rect: Rect) => bubbleSpot(rect, others);
+        const withBubble = boxed && fullscreen;
+        const [sx, sy, rect] = squareSpot(
+          [x, y],
+          size,
+          covered,
+          taken,
+          (px, py) => zoneAt(px, py) === group,
+          withBubble ? (other) => bubbleAt(other)[2] : undefined,
+        );
+
+        hidden += coveredArea(rect, covered) + coveredArea(rect, taken);
+
+        if (withBubble) {
+          const [side, bubble, hits] = bubbleAt(rect);
+
+          if (hits === 0) {
+            bubbles.set(group, side);
+            taken.push(bubble);
+          } else {
+            bubbles.set(group, null);
+            silent += 1;
+          }
+        }
+
+        taken.push(rect);
+        spots.set(group, [sx, sy]);
+      }
+    }
+
+    return { fit, spots, bubbles, hidden, silent };
+  };
+
+  // Searching for spots is slow on a crowded map and the page re-renders every two seconds,
+  // so it runs again only when something that moves a box has changed.
+  const layoutKey = JSON.stringify([
+    covered, [...nameSpots], groups, boxSize, scale, fullscreen, editing === undefined,
+    [...zoneInfo].map(([group, info]) => [group, info.zone.name]), language,
+  ]);
+
+  const boxes = useMemo(() => {
+    // When the map runs short of room, all boxes get smaller together.
+    let best = placeBoxes(1);
+
+    for (const fit of [0.85, 0.7]) {
+      // A lost speech bubble is worth one step smaller, never two.
+      if (editing !== undefined || (best.hidden === 0 && (best.silent === 0 || fit < 0.85))) {
+        break;
+      }
+
+      const next = placeBoxes(fit);
+
+      if (next.hidden < best.hidden || (next.hidden === best.hidden && next.silent < best.silent)) {
+        best = next;
+      }
+    }
+
+    return best;
+    // layoutKey holds everything placeBoxes reads.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layoutKey]);
+
+  // A marker's value, where the pass above put it.
+  const markerValue = (nodeId: string) => {
+    const label = markerText.get(nodeId);
+
+    return (
+      label && (
+        <text
+          className="plan-node-label"
+          x={label.x}
+          y={label.y}
+          textAnchor="middle"
+          style={{ fontSize: label.font, strokeWidth: label.font / 4 }}
+        >
+          {label.text}
+        </text>
+      )
+    );
+  };
 
   // Opens the zone popup of a sensor.
   function pickNode(
@@ -1333,6 +1416,7 @@ export function RoomPlanPanel({
                         : "img"
                     }
                     aria-label={description}
+                    {...tipProps(node.nodeId, node.x, node.y, node.name || node.nodeId)}
                     onClick={(event) => {
                       event.stopPropagation();
 
@@ -1374,10 +1458,6 @@ export function RoomPlanPanel({
                       )
                     }
                   >
-                    <title>
-                      {description}
-                    </title>
-
                     {selected && (
                       <circle
                         className="plan-node-ring"
@@ -1401,21 +1481,7 @@ export function RoomPlanPanel({
                       }}
                     />
 
-                    <text
-                      className="plan-node-label"
-                      y="23"
-                      textAnchor="middle"
-                    >
-                      {markerLabel(
-                        node,
-                      )}
-                    </text>
-
-                    {timeLabel(node.nodeId) && (
-                      <text className="plan-node-label plan-node-time" y="36" textAnchor="middle">
-                        {timeLabel(node.nodeId)}
-                      </text>
-                    )}
+                    {markerValue(node.nodeId)}
                   </g>
                 );
               })}
@@ -1451,6 +1517,7 @@ export function RoomPlanPanel({
                       tabIndex={0}
                       role="img"
                       aria-label={description}
+                      {...tipProps(unit.nodeId, unit.x, unit.y, unit.name || unit.nodeId)}
                       onClick={(event) =>
                         event.stopPropagation()
                       }
@@ -1473,8 +1540,6 @@ export function RoomPlanPanel({
                           : undefined
                       }
                     >
-                      <title>{description}</title>
-
                       {/* The same thin unit the drawing uses (9 x 44), a little larger,
                           with the sensor dots' white ring and shadow. */}
                       <rect
@@ -1486,34 +1551,7 @@ export function RoomPlanPanel({
                         rx="3"
                       />
 
-                      {/* Beside the bar, on the side facing into the room. */}
-                      <text
-                        className="plan-node-label"
-                        y="4"
-                        x={unit.x > PLAN_WIDTH - 60 ? -11 : 11}
-                        textAnchor={
-                          unit.x > PLAN_WIDTH - 60
-                            ? "end"
-                            : "start"
-                        }
-                      >
-                        {unit.running === null
-                          ? "—"
-                          : unit.running
-                            ? copy.acOn
-                            : copy.acOff}
-                      </text>
-
-                      {timeLabel(unit.nodeId) && (
-                        <text
-                          className="plan-node-label plan-node-time"
-                          y="18"
-                          x={unit.x > PLAN_WIDTH - 60 ? -11 : 11}
-                          textAnchor={unit.x > PLAN_WIDTH - 60 ? "end" : "start"}
-                        >
-                          {timeLabel(unit.nodeId)}
-                        </text>
-                      )}
+                      {markerValue(unit.nodeId)}
                     </g>
                   );
                 })}
@@ -1527,9 +1565,10 @@ export function RoomPlanPanel({
                       : "plan-door"
                   }
                   transform={`translate(${door.x} ${door.y})`}
-                  tabIndex={editing ? 0 : undefined}
+                  tabIndex={0}
                   role="img"
                   aria-label={copy.doorKey(door.name)}
+                  {...tipProps(door.nodeId, door.x, door.y, door.name || door.nodeId)}
                   onClick={(event) => event.stopPropagation()}
                   onPointerDown={(event) =>
                     handleNodePointerDown(event, door)
@@ -1545,18 +1584,32 @@ export function RoomPlanPanel({
                       : undefined
                   }
                 >
-                  <title>{copy.doorKey(door.name)}</title>
                   {/* The dot is too small to grab; this widens the target while moving. */}
                   {editing && <circle r="14" fill="transparent" />}
                   <circle className="plan-door-dot" r="4.5" />
-                  {timeLabel(door.nodeId) && (
-                    <text className="plan-node-label plan-node-time" y="18" textAnchor="middle">
-                      {timeLabel(door.nodeId)}
-                    </text>
-                  )}
                 </g>
               ))}
             </svg>
+          )}
+
+          {!mapFailed && tip && !drag?.moved && (
+            // Opens towards the middle of the map, so it is never cut off at an edge.
+            <div
+              className="plan-tip"
+              aria-hidden="true"
+              style={{
+                left: `${(tip.x / PLAN_WIDTH) * 100}%`,
+                top: `${(tip.y / PLAN_HEIGHT) * 100}%`,
+                transform: `translate(${(-tip.x / PLAN_WIDTH) * 100}%, ${
+                  tip.y > PLAN_HEIGHT / 2 ? "calc(-100% - 22px)" : "22px"
+                })`,
+              }}
+            >
+              <strong>{tip.title}</strong>
+              {timeLines(nodeTimes?.[tip.id], language).map((line) => (
+                <span key={line}>{line}</span>
+              ))}
+            </div>
           )}
 
           {/* Ordinary text on top of the drawing, so it stays readable at any width.
@@ -1590,7 +1643,7 @@ export function RoomPlanPanel({
                 // While sensors are being moved, the small name tag keeps the map clear.
                 if (editing === undefined && info) {
                   const [sx, sy] =
-                    boxSpots.get(group) ?? [x, y];
+                    boxes.spots.get(group) ?? [x, y];
 
                   return (
                     <ZoneSquare
@@ -1604,13 +1657,16 @@ export function RoomPlanPanel({
                       nameNode={renameNode ?? undefined}
                       interactive={renameNode !== null}
                       showMood={fullscreen}
-                      bubbleSide={bubbleSides.get(group)}
+                      bubbleSide={boxes.bubbles.get(group)}
                       color={info.color}
+                      fit={boxes.fit}
                       left={`${(sx / PLAN_WIDTH) * 100}%`}
                       top={`${(sy / PLAN_HEIGHT) * 100}%`}
                     />
                   );
                 }
+
+                const [tagX, tagY] = boxes.spots.get(group) ?? [x, y];
 
                 return (
                   <span
@@ -1622,8 +1678,8 @@ export function RoomPlanPanel({
                         : "true"
                     }
                     style={{
-                      left: `${(x / PLAN_WIDTH) * 100}%`,
-                      top: `${(y / PLAN_HEIGHT) * 100}%`,
+                      left: `${(tagX / PLAN_WIDTH) * 100}%`,
+                      top: `${(tagY / PLAN_HEIGHT) * 100}%`,
                       ...zoneStyle(info?.color ?? NO_ZONE_COLOR),
                     } as CSSProperties}
                   >
