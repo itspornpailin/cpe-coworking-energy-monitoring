@@ -74,6 +74,17 @@ func main() {
 			cfg.ReadingSaveInterval,
 		)
 
+	// Deferred before the MQTT close, so it runs after messages have stopped
+	// and before the database closes.
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+
+		if err := liveStore.FlushAll(ctx); err != nil {
+			log.Printf("could not save the current hour: %v", err)
+		}
+	}()
+
 	if err := liveStore.RestoreLive(appContext); err != nil {
 		log.Printf("could not restore live readings: %v", err)
 	}

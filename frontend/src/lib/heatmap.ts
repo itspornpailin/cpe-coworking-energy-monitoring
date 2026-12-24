@@ -132,7 +132,7 @@ let lastRender: {
 } | null = null;
 
 // Same as renderHeatmap, but reuses the previous picture when called again with
-// the same points and scale (the page re-renders every 2 seconds even when no
+// the same points and scale (the page re-renders on every poll even when no
 // reading changed).
 export function renderHeatmapCached(
   points: readonly HeatPoint[],

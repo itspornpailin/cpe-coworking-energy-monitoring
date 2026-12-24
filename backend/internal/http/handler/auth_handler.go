@@ -14,11 +14,13 @@ import (
 	"github.com/itspornpailin/cpe-coworking-energy-monitoring/backend/internal/domain"
 )
 
-// Failed logins allowed per window. The username limit stops guessing one account from many
-// addresses; the address limit stops one address from trying many accounts. The cost is that
-// someone who knows the admin username can lock that login for the window.
+// Failed logins allowed per window. The pair limit (one account from one address) is the
+// strict one, so a stranger who knows the admin username does not lock the admin out. The
+// username limit caps guessing from many addresses, and the address limit stops one address
+// from trying many accounts.
 const (
-	loginUserLimit  = 5
+	loginPairLimit  = 5
+	loginUserLimit  = 50
 	loginIPLimit    = 20
 	loginFailWindow = 15 * time.Minute
 )
@@ -27,8 +29,13 @@ type AuthHandler struct {
 	auth         *auth.Service
 	cookieSecure bool
 
+	pairFailures *auth.FailureLimiter
 	userFailures *auth.FailureLimiter
 	ipFailures   *auth.FailureLimiter
+
+	// One password check at a time, so each failure is counted before the next
+	// guess, and argon2 holds its 19 MB only once.
+	passwordSlot chan struct{}
 }
 
 type loginRequest struct {
@@ -50,8 +57,11 @@ func NewAuthHandler(
 		auth:         authService,
 		cookieSecure: cookieSecure,
 
+		pairFailures: auth.NewFailureLimiter(loginPairLimit, loginFailWindow),
 		userFailures: auth.NewFailureLimiter(loginUserLimit, loginFailWindow),
 		ipFailures:   auth.NewFailureLimiter(loginIPLimit, loginFailWindow),
+
+		passwordSlot: make(chan struct{}, 1),
 	}
 }
 
@@ -118,8 +128,18 @@ func (h *AuthHandler) Login(
 
 	ip := clientIP(r)
 	userKey := strings.ToLower(request.Username)
+	// Address first: the limiter cuts long keys at the end.
+	pairKey := ip + "|" + userKey
+
+	select {
+	case h.passwordSlot <- struct{}{}:
+		defer func() { <-h.passwordSlot }()
+	case <-r.Context().Done():
+		return
+	}
 
 	if wait := max(
+		h.pairFailures.RetryAfter(pairKey),
 		h.ipFailures.RetryAfter(ip),
 		h.userFailures.RetryAfter(userKey),
 	); wait > 0 {
@@ -148,6 +168,7 @@ func (h *AuthHandler) Login(
 		err,
 		auth.ErrInvalidCredentials,
 	) {
+		h.pairFailures.Fail(pairKey)
 		h.ipFailures.Fail(ip)
 		h.userFailures.Fail(userKey)
 
@@ -177,6 +198,7 @@ func (h *AuthHandler) Login(
 		return
 	}
 
+	h.pairFailures.Reset(pairKey)
 	h.userFailures.Reset(userKey)
 
 	h.setSessionCookie(
