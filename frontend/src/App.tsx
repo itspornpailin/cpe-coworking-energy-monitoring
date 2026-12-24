@@ -15,6 +15,7 @@ import {
   renameZone,
   setNodePosition,
   setNodeZone,
+  type NodeTimes,
 } from "./api/admin";
 
 import {
@@ -685,7 +686,7 @@ function App() {
   const isAdmin =
     auth.role === "admin";
 
-  const [nodeTimes, setNodeTimes] = useState<Record<string, string>>({});
+  const [nodeTimes, setNodeTimes] = useState<NodeTimes>({});
 
   useEffect(() => {
     if (!isAdmin) {

@@ -29,25 +29,42 @@ func TestUpdateACStaysOnThroughShortDropouts(t *testing.T) {
 	}
 }
 
-func TestACVoteUsesOnlyTheWindow(t *testing.T) {
+// The state is decided on the first message and then once every ten minutes, from what most
+// messages of those ten minutes said.
+func TestACStateIsDecidedEveryTenMinutes(t *testing.T) {
 	s := NewStore(nil, time.Minute)
 	start := time.Now()
 
-	on, off := true, false
-	for i := range 5 {
-		s.voteLocked("ac_01", start.Add(time.Duration(i)*time.Minute), true, &on)
+	var state *bool
+	var decidedAt time.Time
+	send := func(minute int, running bool) {
+		value := s.voteLocked("ac_01", start.Add(time.Duration(minute)*time.Minute), running, state)
+		state, decidedAt = &value, s.acDecidedAt["ac_01"]
+	}
+	want := func(when string, running bool, minute int) {
+		t.Helper()
+		if *state != running || !decidedAt.Equal(start.Add(time.Duration(minute)*time.Minute)) {
+			t.Errorf("%s: running %v decided at +%v", when, *state, decidedAt.Sub(start))
+		}
 	}
 
-	// Switched off: OFF wins once it is more than half of the last ten minutes.
-	got := on
-	for i := 5; i < 11; i++ {
-		got = s.voteLocked("ac_01", start.Add(time.Duration(i)*time.Minute), false, &got)
-	}
-	if got != off {
-		t.Error("still ON after six OFF samples against four ON in the window")
-	}
+	send(0, true)
+	want("first message", true, 0)
 
-	if !s.voteLocked("ac_01", start.Add(time.Hour), true, &off) {
-		t.Error("samples from an hour ago still counted")
+	for minute := 1; minute < 10; minute++ {
+		send(minute, false)
 	}
+	want("switched off, before the next decision", true, 0)
+
+	send(10, false)
+	want("ten minutes on", false, 10)
+
+	// Five ON and five OFF: the previous state stays.
+	for minute := 11; minute <= 20; minute++ {
+		send(minute, minute%2 == 0)
+	}
+	want("tie", false, 20)
+
+	send(90, true)
+	want("after a long silence", true, 90)
 }

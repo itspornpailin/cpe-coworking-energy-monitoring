@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { PLAN_HEIGHT, PLAN_WIDTH } from "../src/lib/roomGeometry.ts";
-import { bubbleSpot, squareSpot, type Rect } from "../src/lib/squareSpot.ts";
+import { bubbleSpot, coveredArea, labelSpot, squareSpot, type Rect } from "../src/lib/squareSpot.ts";
 
 const SIZE = { w: 100, h: 120 };
 
@@ -73,4 +73,37 @@ test("a zone box moves so that its speech bubble hides nothing", () => {
   const [, , rect] = squareSpot([435, 250], size, sensors, [], undefined, (box) => bubble(box)[2]);
 
   assert.equal(bubble(rect)[2], 0);
+});
+
+const TEXT = [{ w: 80, h: 30 }, { w: 50, h: 14 }];
+const SIDES = ["below", "above", "right", "left"] as const;
+
+test("a marker's text takes the first free side", () => {
+  const free = labelSpot([400, 250], [10, 10], TEXT, SIDES, []);
+
+  assert.deepEqual(free, { size: 0, rect: [360, 260, 440, 290] });
+
+  const under: Rect = [360, 262, 440, 290];
+  const moved = labelSpot([400, 250], [10, 10], TEXT, SIDES, [under]);
+
+  assert.deepEqual(moved.rect, [360, 210, 440, 240]);
+});
+
+test("a marker's text shrinks when no side has room for it", () => {
+  // Only a strip 20 units high under the marker is free.
+  const walls: Rect[] = [[0, 0, PLAN_WIDTH, 260], [0, 280, PLAN_WIDTH, PLAN_HEIGHT]];
+  const spot = labelSpot([400, 250], [10, 10], TEXT, SIDES, walls);
+
+  assert.equal(spot.size, 1);
+  assert.equal(coveredArea(spot.rect, walls), 0);
+});
+
+test("with no free spot the least covered one wins", () => {
+  const everywhere: Rect = [0, 0, PLAN_WIDTH, PLAN_HEIGHT];
+
+  assert.equal(labelSpot([400, 250], [10, 10], TEXT, SIDES, [everywhere]).size, 1);
+});
+
+test("a rounding error at the map edge does not count as covering anything", () => {
+  assert.equal(coveredArea([PLAN_WIDTH - 70, 400, PLAN_WIDTH + 1e-13, PLAN_HEIGHT + 1e-13], []), 0);
 });

@@ -54,10 +54,13 @@ export function setZoneColor(
   return apiPut(`/admin/zones/${areaId}/color`, { color });
 }
 
-// When the server last heard from each sensor, as { nodeId: ISO time }.
+// For each sensor: when its shown value was last set, and when the server last heard from
+// it. The two differ for air conditioners, whose ON/OFF is decided every ten minutes.
+export type NodeTimes = Record<string, { updated: string; received: string }>;
+
 export function getNodeTimes(
   signal?: AbortSignal,
-): Promise<Record<string, string>> {
+): Promise<NodeTimes> {
   return apiGet("/admin/node-times", signal);
 }
 

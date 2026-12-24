@@ -28,6 +28,9 @@ type LiveReading struct {
 
 	// Interval is a smoothed estimate of the time between this node's messages.
 	Interval time.Duration
+
+	// DecidedAt is when IsRunning was last decided. Zero for nodes that are not air conditioners.
+	DecidedAt time.Time
 }
 
 const (
@@ -110,8 +113,9 @@ type Store struct {
 	saveInterval time.Duration
 	lastSaved    map[string]time.Time
 
-	// Recent raw ON/OFF samples of each air conditioner.
-	acSamples map[string][]acSample
+	// Recent raw ON/OFF samples of each air conditioner, and when its state was last decided.
+	acSamples   map[string][]acSample
+	acDecidedAt map[string]time.Time
 }
 
 func NewStore(db *pgxpool.Pool, saveInterval time.Duration) *Store {
@@ -123,6 +127,7 @@ func NewStore(db *pgxpool.Pool, saveInterval time.Duration) *Store {
 		saveInterval: saveInterval,
 		lastSaved:    make(map[string]time.Time),
 		acSamples:    make(map[string][]acSample),
+		acDecidedAt:  make(map[string]time.Time),
 	}
 }
 
@@ -347,6 +352,7 @@ func (s *Store) UpdateAC(
 		value := s.voteLocked(nodeID, now, *isRunning, live.IsRunning)
 		isRunning = &value
 		live.IsRunning = &value
+		live.DecidedAt = s.acDecidedAt[nodeID]
 	}
 
 	s.live[nodeID] = live
