@@ -1,0 +1,8 @@
+Item,Risks,Planned technique,Test case IDs (filled in A2),Status (filled in A4)
+F1,"R1, R3, R6, R9, R10","EP, BVA (0 / 401 / 440 Lux, single-node), Load test, Usability check",,
+F2,"R1, R9","Decision table (policy x threshold), BVA (499 / 500 / 501 Lux)",,
+F3,"R2, R8","BVA (-1, 0, 500, 100000 Lux), Negative auth testing, DB persistence check",,
+F4,"R2, R9","Negative authorization testing (401/403), Task-based usability check",,
+F5,"R3, R6, R10","EP, Fault injection (malformed JSON, negative Lux = -5), Load test",,
+F6,"R5, R6","BVA (5-minute window boundaries 04:59 vs 05:00, zero samples), Load test",,
+F7,"R4, R7","State transition (OFF -> ON -> OFF), Idempotency (event_id deduplication)",,

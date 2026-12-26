@@ -1,0 +1,20 @@
+# Product Risk Register — CPE Co-working Space Environment Monitoring
+
+**Version under test:** Prototype Release v1.0 (Semester 1 software baseline)\
+**Repository:** [itspornpailin/cpe-coworking-energy-monitoring](https://github.com/itspornpailin/cpe-coworking-energy-monitoring) (branch `main`, tag `a1`)\
+**Scoring scale:** Likelihood (1 = low to 3 = high) × Impact (1 = low to 3 = high) = Level (1–9)
+
+The highest risks are inaccurate zone illuminance/warning calculations (**R1**, level 9) and unauthenticated Guest users modifying Admin threshold settings (**R2**, level 9). Non-functional risks cover **security** (R2), **performance** (R6), and **usability/accessibility** (R9).
+
+| ID | Risk (as a failure) | Linked items | Likelihood (1–3) | Impact (1–3) | Level | Mitigation: test level, type and technique |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| R1 | Zone average illuminance is miscalculated, or a false low-light Warning is shown on a Threshold-Exempt zone (or missed when average Lux < 500 on a Threshold-Enabled zone) | F1, F2 | 3 | 3 | 9 | Unit + API; functional; EP, BVA (499 / 500 / 501 Lux, 0 Lux, single-node), and decision table (policy × threshold) |
+| R2 | An unauthenticated Guest user bypasses authentication and modifies zone Monitoring Threshold settings via the REST API or UI (Security) | F3, F4 | 3 | 3 | 9 | API + System; security; negative authorization testing (unauthenticated requests, expired and forged session tokens returning 401/403) |
+| R3 | Malformed MQTT JSON payloads, missing required fields, or negative Lux readings crash the Go Backend subscriber or corrupt live zone averages | F5, F1 | 2 | 3 | 6 | Unit + Integration; functional & fault injection; EP and BVA (negative Lux = -5, missing keys, invalid JSON) via Mock MQTT Publisher |
+| R4 | Duplicate MQTT QoS 1 messages on `greenoffice/sensor/door/+` are inserted multiple times, inflating room occupancy counts | F7 | 2 | 3 | 6 | Integration; functional; state transition and idempotency testing using duplicate `event_id` payloads |
+| R5 | 5-minute summary aggregation (`environment_5min_summaries`) miscalculates `avg_lux`, `avg_temperature`, or `sample_count`, or drops samples across window boundaries | F6 | 2 | 3 | 6 | Unit + Integration; functional; BVA on 5-minute time window boundaries (`04:59` vs `05:00`) and zero-sample windows |
+| R6 | Go Backend REST API or PostgreSQL summary queries exceed 2 seconds response time during burst MQTT traffic from 16 sensor nodes and 50 concurrent dashboard clients (Performance) | F1, F5, F6 | 3 | 2 | 6 | System & API; performance; `k6` load test simulating 50 concurrent dashboard pollers alongside continuous MQTT publishing |
+| R7 | AC status change events (`ON`/`OFF`) or timestamps are recorded out of order or duplicated when rapid vibration oscillations occur on `greenoffice/sensor/ac/+` | F7 | 2 | 2 | 4 | Unit + Integration; functional; state transition testing (`OFF -> ON -> OFF`, repeated `ON -> ON` filtering) |
+| R8 | Admin Threshold Settings accept invalid values (negative Lux, non-numeric text, or extreme numbers) or fail to persist updates to `area_rules` in PostgreSQL | F3 | 2 | 2 | 4 | Unit + API + System; functional; BVA (`-1`, `0`, `500`, `100000` Lux) and database round-trip verification |
+| R9 | Users cannot distinguish Warning vs. Normal zones on the 2D Digital Floorplan, or Thai/English labels clip on smaller viewports (Usability / Accessibility) | F1, F2, F4 | 2 | 2 | 4 | System / UI; usability & accessibility; task-based usability checklist (Senior Project 1 Report Table 4.3), TH/EN toggle check, and WCAG contrast inspection |
+| R10 | Stale Lux readings from an offline environmental node remain in the in-memory zone average indefinitely without expiring | F1, F5 | 1 | 3 | 3 | Unit + Integration; functional & reliability; time-controlled simulation of node silence beyond polling interval |
