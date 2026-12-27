@@ -18,10 +18,12 @@ import (
 type fakeMessage struct {
 	mqtt.Message
 	topic, body string
+	retained    bool
 }
 
 func (m fakeMessage) Topic() string   { return m.topic }
 func (m fakeMessage) Payload() []byte { return []byte(m.body) }
+func (m fakeMessage) Retained() bool  { return m.retained }
 
 // A broker drops the older client when two connect with the same ID.
 func TestClientIDIsUnique(t *testing.T) {
@@ -107,5 +109,51 @@ func TestHardwareMessages(t *testing.T) {
 		if _, ok := store.Get(id); ok {
 			t.Errorf("unexpected node %q", id)
 		}
+	}
+}
+
+// Testing needs each raw 0/1 the sensor sent, not the voted ON/OFF or the hourly average.
+func TestEveryACMessageIsSaved(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	ctx := context.Background()
+	db, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	if _, err := db.Exec(ctx, `DELETE FROM ac_readings WHERE node_id = 'ac8'`); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Subscriber{store: telemetry.NewStore(db, time.Minute)}
+	now := time.Now().UTC().Truncate(time.Second)
+	send := func(secondsAgo, vibration int, retained bool) {
+		s.handleAC(nil, fakeMessage{
+			topic:    "greenoffice/sensor/vibration/ac8",
+			retained: retained,
+			body: fmt.Sprintf(`{"vibration":%d,"timestamp":%q}`,
+				vibration, now.Add(-time.Duration(secondsAgo)*time.Second).Format(time.RFC3339)),
+		})
+	}
+
+	send(30, 1, false)
+	send(20, 0, false) // the vote still says ON here; the saved value must be the raw 0
+	send(10, 0, false)
+	send(10, 0, false) // same AC, same second: one row
+	send(5, 1, true)   // a stored old message the broker resends is not a new reading
+
+	var got []string
+	if err := db.QueryRow(ctx, `
+		SELECT array_agg(vibration::text || ' ' || EXTRACT(EPOCH FROM $1 - recorded_at)::int ORDER BY recorded_at)
+		FROM ac_readings WHERE node_id = 'ac8'`, now).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "1 30,0 20,0 10"; strings.Join(got, ",") != want {
+		t.Errorf("saved %q, want %q", strings.Join(got, ","), want)
 	}
 }
