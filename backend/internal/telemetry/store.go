@@ -306,6 +306,20 @@ ON CONFLICT (node_id, recorded_at) DO NOTHING;`,
 	return nil
 }
 
+// SaveACReading stores one raw sensor message. The node must already exist (UpdateAC creates it).
+func (s *Store) SaveACReading(ctx context.Context, nodeID string, vibration int, measuredAt time.Time) error {
+	_, err := s.db.Exec(ctx, `
+INSERT INTO ac_readings (node_id, recorded_at, vibration)
+VALUES ($1, $2, $3)
+ON CONFLICT (node_id, recorded_at) DO NOTHING;`,
+		nodeID, normalizeTime(measuredAt).Truncate(time.Second), vibration)
+	if err != nil {
+		return fmt.Errorf("save AC reading for %q: %w", nodeID, err)
+	}
+
+	return nil
+}
+
 func (s *Store) UpdateAC(
 	ctx context.Context,
 	nodeID string,

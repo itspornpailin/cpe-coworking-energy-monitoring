@@ -340,21 +340,30 @@ func (s *Subscriber) handleAC(
 	}
 
 	running := *payload.Vibration == 1
+	measuredAt := chooseTimestamp(payload.Timestamp)
 
 	if err := s.store.UpdateAC(
 		ctx,
 		nodeID,
 		payload.Vibration,
 		&running,
-		chooseTimestamp(
-			payload.Timestamp,
-		),
+		measuredAt,
 	); err != nil {
 
 		log.Printf(
 			"AC ingest failed: %v",
 			err,
 		)
+		return
+	}
+
+	// A retained message is an old one the broker sends again after each reconnect.
+	if message.Retained() {
+		return
+	}
+
+	if err := s.store.SaveACReading(ctx, nodeID, *payload.Vibration, measuredAt); err != nil {
+		log.Printf("AC ingest failed: %v", err)
 	}
 }
 
