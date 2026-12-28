@@ -115,8 +115,8 @@ func TestUpdateACMarksTheNodeAsHeardFrom(t *testing.T) {
 	s := NewStore(nil, time.Minute)
 	s.known["ac_01"] = true // already registered, so no database is needed
 
-	running := true
-	if err := s.UpdateAC(context.Background(), "ac_01", nil, &running, time.Now()); err != nil {
+	pulses := 1
+	if err := s.UpdateAC(context.Background(), "ac_01", nil, &pulses, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 

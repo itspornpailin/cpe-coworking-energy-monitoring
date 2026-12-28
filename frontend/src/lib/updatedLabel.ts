@@ -15,7 +15,7 @@ function clockTime(iso: string, language: Language, now: Date): string {
 
 // "Updated 15:15" for when the shown value was last set. Null when the sensor never reported.
 export function updatedLabel(
-  iso: string | undefined,
+  iso: string | null | undefined,
   language: Language,
   now: Date = new Date(),
 ): string | null {
@@ -43,7 +43,7 @@ export function receivedLabel(
 
 // Both lines for one sensor, as the map pop-up and the sensor list show them.
 export function timeLines(
-  times: { updated: string; received: string } | undefined,
+  times: { updated: string | null; received: string } | undefined,
   language: Language,
   now: Date = new Date(),
 ): string[] {

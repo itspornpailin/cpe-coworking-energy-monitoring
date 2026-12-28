@@ -69,8 +69,12 @@ type envPayload struct {
 }
 
 type acPayload struct {
-	// Digital vibration sensor: 1 means the air conditioner is running.
+	// Digital vibration sensor, 0 or 1. Only stored: it flips while the air conditioner runs
+	// and while it is off.
 	Vibration *int `json:"vibration"`
+
+	// Vibration pulses the board counted, sent about once a minute. This decides ON/OFF.
+	PulseCount *int `json:"pulse_count"`
 
 	Timestamp *time.Time `json:"timestamp"`
 }
@@ -393,20 +397,20 @@ func (s *Subscriber) handleAC(
 		return
 	}
 
-	if payload.Vibration == nil ||
-		(*payload.Vibration != 0 && *payload.Vibration != 1) {
-		log.Printf("invalid vibration from %s", nodeID)
+	if payload.Vibration == nil && payload.PulseCount == nil ||
+		payload.Vibration != nil && *payload.Vibration != 0 && *payload.Vibration != 1 ||
+		payload.PulseCount != nil && *payload.PulseCount < 0 {
+		log.Printf("invalid vibration or pulse_count from %s", nodeID)
 		return
 	}
 
-	running := *payload.Vibration == 1
 	measuredAt := chooseTimestamp(payload.Timestamp)
 
 	if err := s.store.UpdateAC(
 		ctx,
 		nodeID,
 		payload.Vibration,
-		&running,
+		payload.PulseCount,
 		measuredAt,
 	); err != nil {
 
@@ -418,7 +422,7 @@ func (s *Subscriber) handleAC(
 	}
 
 	// A retained message is an old one the broker sends again after each reconnect.
-	if message.Retained() {
+	if message.Retained() || payload.Vibration == nil {
 		return
 	}
 

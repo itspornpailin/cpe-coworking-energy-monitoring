@@ -113,9 +113,12 @@ func publish(ctx context.Context, store *telemetry.Store, now time.Time) {
 	}
 
 	for i := range acCount {
-		running := ACRunning(i, simulatedTime(now))
+		pulses := 0
+		if ACRunning(i, simulatedTime(now)) {
+			pulses = 50
+		}
 
-		if err := store.UpdateAC(ctx, acID(i), nil, &running, now); err != nil {
+		if err := store.UpdateAC(ctx, acID(i), nil, &pulses, now); err != nil {
 			log.Printf("mock sensors: %s: %v", acID(i), err)
 		}
 	}
