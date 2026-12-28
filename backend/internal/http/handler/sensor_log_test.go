@@ -46,7 +46,7 @@ func TestSensorLog(t *testing.T) {
 INSERT INTO sensor_messages (sensor, received_at, payload) VALUES
 ('env/desk_97',      '2001-05-01 16:59:59+00', '{"temperature_c":25.5,"humidity_percent":64.5,"light_lux":7}'),
 ('vibration/ac97',   '2001-05-01 17:00:00+00', '{"vibration":0}'),
-('vibration/ac97',   '2001-05-01 18:00:00+00', '{"vibration":1}'),
+('vibration/ac97',   '2001-05-01 18:00:00+00', '{"vibration":1,"pulse_count":9}'),
 ('vl53l5cx/node_97', '2001-05-01 18:00:01+00', '{"event":"=1+1","in_count":2}');`); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ INSERT INTO sensor_messages (sensor, received_at, payload) VALUES
 	for _, m := range summary.Latest {
 		latest[m[1]] = m
 	}
-	if want := (sensorMessage{"2001-05-02 01:00:00", "vibration/ac97", `{"vibration":1}`}); latest["vibration/ac97"] != want {
+	if want := (sensorMessage{"2001-05-02 01:00:00", "vibration/ac97", `{"vibration":1,"pulse_count":9}`}); latest["vibration/ac97"] != want {
 		t.Errorf("latest AC %v, want %v", latest["vibration/ac97"], want)
 	}
 
@@ -112,9 +112,9 @@ INSERT INTO sensor_messages (sensor, received_at, payload) VALUES
 	}
 
 	for path, want := range map[string]string{
-		"/log.csv?sensor=vibration/ac97": "\ufefftime,sensor,vibration,message\r\n" +
-			"2001-05-02 01:00:00,vibration/ac97,1,\"{\"\"vibration\"\":1}\"\r\n" +
-			"2001-05-02 00:00:00,vibration/ac97,0,\"{\"\"vibration\"\":0}\"\r\n",
+		"/log.csv?sensor=vibration/ac97": "\ufefftime,sensor,vibration,pulse_count,message\r\n" +
+			"2001-05-02 01:00:00,vibration/ac97,1,9,\"{\"\"vibration\"\":1,\"\"pulse_count\"\":9}\"\r\n" +
+			"2001-05-02 00:00:00,vibration/ac97,0,,\"{\"\"vibration\"\":0}\"\r\n",
 		"/log.csv?sensor=env/desk_97": "\ufefftime,sensor,temperature_c,humidity_percent,light_lux,message\r\n" +
 			"2001-05-01 23:59:59,env/desk_97,25.5,64.5,7,\"{\"\"temperature_c\"\":25.5,\"\"humidity_percent\"\":64.5,\"\"light_lux\"\":7}\"\r\n",
 		"/log.csv?sensor=vl53l5cx/node_97": "\ufefftime,sensor,event,in_count,out_count,occupancy,message\r\n" +

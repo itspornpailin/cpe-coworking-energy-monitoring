@@ -23,8 +23,9 @@ test("the day follows the room's clock, not the viewer's", () => {
 });
 
 test("messages read like the standalone page", () => {
-  assert.equal(describeMessage('{"vibration":1}'), "ON");
-  assert.equal(describeMessage('{"vibration":0}'), "off");
+  assert.equal(describeMessage('{"vibration":0,"pulse_count":9}'), "9 pulses, vibration 0");
+  assert.equal(describeMessage('{"pulse_count":1}'), "1 pulse");
+  assert.equal(describeMessage('{"vibration":1}'), "vibration 1");
   assert.equal(
     describeMessage('{"temperature_c":25.48,"humidity_percent":64.50,"light_lux":555.00}'),
     "25.48 °C, 64.5 % humidity, 555 lux",
@@ -85,6 +86,18 @@ test("the AC column counts ON messages in the last ten minutes only", () => {
 
   assert.deepEqual(acOnShare(rows, "vibration/ac1", now), { on: 1, total: 2 });
   assert.equal(acOnShare(rows, "env/desk_01", now), null);
+});
+
+test("the AC column goes by pulse_count, and by vibration only without it", () => {
+  const rows = [
+    row("12:09:00", "vibration/ac4", '{"vibration":0,"pulse_count":9}'),
+    row("12:08:00", "vibration/ac4", '{"vibration":1,"pulse_count":0}'),
+    row("12:07:00", "vibration/ac4", '{"pulse_count":1}'),
+    row("12:06:00", "vibration/ac4"),
+    row("12:05:00", "vibration/ac4", "not json"),
+  ];
+
+  assert.deepEqual(acOnShare(rows, "vibration/ac4", new Date("2026-12-28T12:10:00+07:00")), { on: 3, total: 5 });
 });
 
 test("a day's count covers only the sensors shown", () => {

@@ -17,7 +17,7 @@ export const SENSOR_KINDS = {
 
 export type SensorKind = keyof typeof SENSOR_KINDS;
 
-const AC_WINDOW_MS = 600_000; // same as the dashboard's majority vote
+const AC_WINDOW_MS = 600_000; // the "ON in last 10 min" column
 
 const ROOM_OFFSET_MS = 7 * 3_600_000; // Thailand has no daylight saving
 
@@ -27,26 +27,28 @@ export const roomDay = (now: Date) => roomText(now.getTime()).slice(0, 10);
 
 export const messageMs = (time: string) => Date.parse(`${time.replace(" ", "T")}+07:00`);
 
-export function describeMessage(payload: string): string {
-  let data: Record<string, unknown> | null;
-
+function parseMessage(payload: string): Record<string, unknown> {
   try {
-    data = JSON.parse(payload);
+    const data = JSON.parse(payload);
+    return data !== null && typeof data === "object" ? data : {};
   } catch {
-    return payload;
+    return {};
   }
+}
 
-  if (data === null || typeof data !== "object") {
-    return payload;
-  }
-
-  if (data.vibration === 0 || data.vibration === 1) {
-    return data.vibration ? "ON" : "off";
-  }
-
+export function describeMessage(payload: string): string {
+  const data = parseMessage(payload);
   const parts = [["temperature_c", " °C"], ["humidity_percent", " % humidity"], ["light_lux", " lux"]]
     .filter(([key]) => typeof data[key] === "number")
     .map(([key, unit]) => `${data[key]}${unit}`);
+
+  if (typeof data.pulse_count === "number") {
+    parts.push(`${data.pulse_count} ${data.pulse_count === 1 ? "pulse" : "pulses"}`);
+  }
+
+  if (typeof data.vibration === "number") {
+    parts.push(`vibration ${data.vibration}`);
+  }
 
   return parts.join(", ") || payload;
 }
@@ -100,6 +102,13 @@ export function withInstalled(latest: SensorMessage[]): SensorMessage[] {
   return [...latest, ...silent].sort((a, b) => bySensor(a[1], b[1]));
 }
 
+// Boards that do not send pulse_count yet are counted by vibration here; the map shows no state for them.
+function saysOn(payload: string): boolean {
+  const { pulse_count: pulses, vibration } = parseMessage(payload);
+
+  return typeof pulses === "number" ? pulses > 0 : vibration === 1;
+}
+
 export function acOnShare(today: SensorMessage[], sensor: string, now: Date): { on: number; total: number } | null {
   if (!sensor.startsWith(SENSOR_KINDS.ac)) {
     return null;
@@ -116,7 +125,7 @@ export function acOnShare(today: SensorMessage[], sensor: string, now: Date): { 
 
     if (name === sensor) {
       total += 1;
-      on += describeMessage(payload) === "ON" ? 1 : 0;
+      on += saysOn(payload) ? 1 : 0;
     }
   }
 
