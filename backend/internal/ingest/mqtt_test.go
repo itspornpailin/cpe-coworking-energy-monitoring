@@ -83,16 +83,34 @@ func TestHardwareMessages(t *testing.T) {
 		return reading
 	}
 
+	// Boards that do not send pulse_count yet are heard from, but have no ON/OFF.
 	for _, want := range []int{1, 0} {
 		got := ac(fmt.Sprintf(`{"node_id":"3c0f02a3f188","vibration":%d}`, want))
-		if got.IsRunning == nil || !*got.IsRunning || // one OFF after one ON is a tie, so it stays ON
+		if got.IsRunning != nil || got.ReceivedAt.IsZero() ||
 			got.VibrationRaw == nil || *got.VibrationRaw != want {
 			t.Errorf("after vibration %d: ac1 = %+v", want, got)
 		}
 	}
 
+	// pulse_count decides, whatever vibration says.
+	for i, want := range []bool{true, true, true, true, true, false} {
+		pulses := 0
+		if i == 0 {
+			pulses = 1
+		}
+		got := ac(fmt.Sprintf(`{"node_id":"3c0f02a3f188","vibration":0,"pulse_count":%d}`, pulses))
+		if got.IsRunning == nil || *got.IsRunning != want {
+			t.Errorf("message %d with %d pulses: ac1 = %+v, want running %v", i, pulses, got, want)
+		}
+	}
+	if got := ac(`{"pulse_count":2}`); got.IsRunning == nil || !*got.IsRunning {
+		t.Error("pulse_count without vibration was not used")
+	}
+
 	before := ac(`{"node_id":"3c0f02a3f188","vibration":1}`)
-	for _, bad := range []string{`{"vibration":2}`, `{"node_id":"3c0f02a3f188"}`} {
+	for _, bad := range []string{
+		`{"vibration":2}`, `{"node_id":"3c0f02a3f188"}`, `{"vibration":0,"pulse_count":-1}`, `{"vibration":2,"pulse_count":5}`,
+	} {
 		if got := ac(bad); got.ReceivedAt != before.ReceivedAt {
 			t.Errorf("accepted bad AC payload %s", bad)
 		}
@@ -112,7 +130,7 @@ func TestHardwareMessages(t *testing.T) {
 	}
 }
 
-// Testing needs each raw 0/1 the sensor sent, not the voted ON/OFF or the hourly average.
+// Testing needs each raw 0/1 the sensor sent, not the ON/OFF state or the hourly average.
 func TestEveryACMessageIsSaved(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -142,7 +160,7 @@ func TestEveryACMessageIsSaved(t *testing.T) {
 	}
 
 	send(30, 1, false)
-	send(20, 0, false) // the vote still says ON here; the saved value must be the raw 0
+	send(20, 0, false)
 	send(10, 0, false)
 	send(10, 0, false) // same AC, same second: one row
 	send(5, 1, true)   // a stored old message the broker resends is not a new reading

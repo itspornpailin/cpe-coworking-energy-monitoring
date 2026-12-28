@@ -30,5 +30,6 @@ test("a sensor's time lines are the updated then the received one, or none", () 
   };
 
   assert.deepEqual(timeLines(times, "en", now), ["Updated 10:25", "Received 10:27"]);
+  assert.deepEqual(timeLines({ ...times, updated: null }, "en", now), ["Received 10:27"]); // AC not decided yet
   assert.deepEqual(timeLines(undefined, "en", now), []);
 });

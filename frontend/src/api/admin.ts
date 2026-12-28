@@ -55,8 +55,9 @@ export function setZoneColor(
 }
 
 // For each sensor: when its shown value was last set, and when the server last heard from
-// it. The two differ for air conditioners, whose ON/OFF is decided every ten minutes.
-export type NodeTimes = Record<string, { updated: string; received: string }>;
+// it. The two differ for air conditioners, because not every message settles ON or OFF;
+// updated is null until the first one that does.
+export type NodeTimes = Record<string, { updated: string | null; received: string }>;
 
 export function getNodeTimes(
   signal?: AbortSignal,

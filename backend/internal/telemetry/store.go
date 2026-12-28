@@ -29,7 +29,8 @@ type LiveReading struct {
 	// Interval is a smoothed estimate of the time between this node's messages.
 	Interval time.Duration
 
-	// DecidedAt is when IsRunning was last decided. Zero for nodes that are not air conditioners.
+	// DecidedAt is when IsRunning was last decided. Zero for nodes that are not air conditioners,
+	// and for an air conditioner whose state is unknown.
 	DecidedAt time.Time
 }
 
@@ -113,9 +114,11 @@ type Store struct {
 	saveInterval time.Duration
 	lastSaved    map[string]time.Time
 
-	// Recent raw ON/OFF samples of each air conditioner, and when its state was last decided.
-	acSamples   map[string][]acSample
+	// When the ON/OFF state of each air conditioner was last decided.
 	acDecidedAt map[string]time.Time
+
+	// Messages in a row with 0 pulses from each air conditioner.
+	acZeros map[string]int
 }
 
 func NewStore(db *pgxpool.Pool, saveInterval time.Duration) *Store {
@@ -126,8 +129,8 @@ func NewStore(db *pgxpool.Pool, saveInterval time.Duration) *Store {
 		known:        make(map[string]bool),
 		saveInterval: saveInterval,
 		lastSaved:    make(map[string]time.Time),
-		acSamples:    make(map[string][]acSample),
 		acDecidedAt:  make(map[string]time.Time),
+		acZeros:      make(map[string]int),
 	}
 }
 
@@ -334,18 +337,19 @@ ON CONFLICT (sensor, received_at) DO NOTHING;`,
 	return nil
 }
 
+// UpdateAC takes one message. Only pulseCount tells ON from OFF; without it the state is unknown.
 func (s *Store) UpdateAC(
 	ctx context.Context,
 	nodeID string,
 	vibrationRaw *int,
-	isRunning *bool,
+	pulseCount *int,
 	measuredAt time.Time,
 ) error {
 	if nodeID == "" {
 		return fmt.Errorf("AC node_id is required")
 	}
 
-	if vibrationRaw == nil && isRunning == nil {
+	if vibrationRaw == nil && pulseCount == nil {
 		return fmt.Errorf("AC reading contains no supported values")
 	}
 
@@ -375,15 +379,23 @@ func (s *Store) UpdateAC(
 		live.VibrationRaw = &value
 	}
 
-	if isRunning != nil {
-		// From here on, the dashboard and the hourly log see the voted state, not the raw sample.
-		value := s.voteLocked(nodeID, now, *isRunning, live.IsRunning)
-		isRunning = &value
-		live.IsRunning = &value
+	// The dashboard and the hourly log see the decided state, not the raw pulses.
+	if pulseCount != nil {
+		live.IsRunning = s.pulseLocked(nodeID, now, *pulseCount, live.IsRunning)
 		live.DecidedAt = s.acDecidedAt[nodeID]
+	} else {
+		live.IsRunning = nil
+		live.DecidedAt = time.Time{}
+		delete(s.acZeros, nodeID)
+		delete(s.acDecidedAt, nodeID)
 	}
 
 	s.live[nodeID] = live
+
+	// An unknown state must not count as OFF time in the hourly log.
+	if live.IsRunning == nil {
+		return nil
+	}
 
 	bucket := s.bucketLocked(nodeID, "ac", measuredAt)
 
@@ -392,16 +404,13 @@ func (s *Store) UpdateAC(
 		bucket.VibrationCount++
 	}
 
-	if isRunning != nil {
-		bucket.ACSamples++
+	bucket.ACSamples++
 
-		if *isRunning {
-			bucket.RunningSamples++
-		}
-
-		value := *isRunning
-		bucket.LastRunning = &value
+	if *live.IsRunning {
+		bucket.RunningSamples++
 	}
+
+	bucket.LastRunning = live.IsRunning
 
 	bucket.SampleCount++
 

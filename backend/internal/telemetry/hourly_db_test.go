@@ -25,11 +25,11 @@ func TestHourSplitByRestartIsCombined(t *testing.T) {
 	}
 	defer db.Close()
 
-	run := func(vibrations ...int) {
+	run := func(pulseCounts ...int) {
 		store := NewStore(db, time.Minute) // a new store is what a restart leaves
-		for _, v := range vibrations {
-			running := v == 1
-			if err := store.UpdateAC(ctx, "ac9", &v, &running, time.Now()); err != nil {
+		for _, pulses := range pulseCounts {
+			vibration := min(pulses, 1)
+			if err := store.UpdateAC(ctx, "ac9", &vibration, &pulses, time.Now()); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -46,7 +46,7 @@ func TestHourSplitByRestartIsCombined(t *testing.T) {
 	}
 
 	run(1, 1, 1)
-	run(0)
+	run(0, 0, 0, 0, 0) // the first four settle nothing after a restart, so they are not counted
 
 	var samples int
 	var onMinutes, raw float64

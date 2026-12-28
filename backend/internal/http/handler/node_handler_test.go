@@ -4,6 +4,9 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/itspornpailin/cpe-coworking-energy-monitoring/backend/internal/telemetry"
 )
 
 func ptr(v float64) *float64 { return &v }
@@ -60,5 +63,20 @@ func TestCleanZoneName(t *testing.T) {
 
 	if _, ok := cleanZoneName(strings.Repeat("ก", 60)); !ok {
 		t.Error("60 Thai characters must be accepted")
+	}
+}
+
+func TestUpdatedTime(t *testing.T) {
+	received := time.Date(2026, 12, 28, 10, 5, 0, 0, time.UTC)
+	decided := received.Add(-3 * time.Minute)
+
+	if got := updatedTime(telemetry.LiveReading{ReceivedAt: received}, "environment"); got == nil || !got.Equal(received) {
+		t.Errorf("room sensor: %v, want the received time", got)
+	}
+	if got := updatedTime(telemetry.LiveReading{ReceivedAt: received, DecidedAt: decided}, "ac"); got == nil || !got.Equal(decided) {
+		t.Errorf("AC: %v, want the decision time", got)
+	}
+	if got := updatedTime(telemetry.LiveReading{ReceivedAt: received}, "ac"); got != nil {
+		t.Errorf("AC without a decision yet: %v, want none", got)
 	}
 }
