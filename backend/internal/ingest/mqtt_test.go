@@ -157,3 +157,56 @@ func TestEveryACMessageIsSaved(t *testing.T) {
 		t.Errorf("saved %q, want %q", strings.Join(got, ","), want)
 	}
 }
+
+// The Sensor live section shows messages as they were sent, including what the dashboard ignores.
+func TestRawMessagesAreLogged(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	ctx := context.Background()
+	db, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	const mine = `sensor IN ('env/desk_98', 'vibration/ac98', 'vl53l5cx/node_98', 'env/stranger', 'vl53l5cx/stranger')`
+	if _, err := db.Exec(ctx, `DELETE FROM sensor_messages WHERE `+mine); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Subscriber{store: telemetry.NewStore(db, time.Minute)}
+	message := func(name, body string, retained bool) fakeMessage {
+		return fakeMessage{topic: "greenoffice/sensor/" + name, body: body, retained: retained}
+	}
+
+	env := `{"temperature_c":25.48,"humidity_percent":64.50,"light_lux":555.00}`
+	ac := `{"vibration":1}`
+	door := `{"event":"HEARTBEAT","in_count":0,"out_count":0,"occupancy":0}`
+
+	// Not readings: an old stored message, unknown names, and bodies that are not a JSON object.
+	s.handleCounter(nil, message("vl53l5cx/node_98", `{"event":"OLD"}`, true))
+	s.handleCounter(nil, message("vl53l5cx/stranger", door, false))
+	s.handleEnvironment(nil, message("env/stranger", env, false))
+	for _, bad := range []string{"", "null", "=1+1", "[1]", "{\"event\":\"\xff\"}", `{"event":"` + strings.Repeat("x", 600) + `"}`} {
+		s.handleCounter(nil, message("vl53l5cx/node_98", bad, false))
+	}
+
+	s.handleEnvironment(nil, message("env/desk_98", env, false))
+	s.handleAC(nil, message("vibration/ac98", ac, false))
+	s.handleCounter(nil, message("vl53l5cx/node_98", door, false))
+
+	var got []string
+	if err := db.QueryRow(ctx,
+		`SELECT array_agg(sensor || ' ' || payload ORDER BY sensor) FROM sensor_messages WHERE `+mine,
+	).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"env/desk_98 " + env, "vibration/ac98 " + ac, "vl53l5cx/node_98 " + door}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("logged %q, want %q", got, want)
+	}
+}

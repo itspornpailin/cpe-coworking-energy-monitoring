@@ -320,6 +320,20 @@ ON CONFLICT (node_id, recorded_at) DO NOTHING;`,
 	return nil
 }
 
+// SaveMessage stores one message exactly as sent, for the Sensor live section.
+func (s *Store) SaveMessage(ctx context.Context, sensor, payload string, receivedAt time.Time) error {
+	_, err := s.db.Exec(ctx, `
+INSERT INTO sensor_messages (sensor, received_at, payload)
+VALUES ($1, $2, $3)
+ON CONFLICT (sensor, received_at) DO NOTHING;`,
+		sensor, receivedAt.Truncate(time.Second), payload)
+	if err != nil {
+		return fmt.Errorf("save message from %q: %w", sensor, err)
+	}
+
+	return nil
+}
+
 func (s *Store) UpdateAC(
 	ctx context.Context,
 	nodeID string,

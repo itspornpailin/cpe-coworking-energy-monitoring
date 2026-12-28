@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 
@@ -41,6 +42,18 @@ type doorPayload struct {
 var (
 	envNodeName = regexp.MustCompile(`^desk_\d{2}$`)
 	acNodeName  = regexp.MustCompile(`^ac\d{1,2}$`)
+
+	// The last two topic parts of every sensor whose raw messages are kept.
+	loggedSensor = regexp.MustCompile(`^(env/desk_\d{2}|vibration/ac\d{1,2}|vl53l5cx/node_\d{1,2})$`)
+)
+
+const (
+	// The door counters send here, with counts instead of the direction that doorTopic expects,
+	// so their messages are only logged.
+	counterTopic = "greenoffice/sensor/vl53l5cx/+"
+
+	// Real messages are about 120 bytes; the broker is public.
+	maxLoggedBytes = 500
 )
 
 type envPayload struct {
@@ -48,8 +61,8 @@ type envPayload struct {
 	LightLux     *float64 `json:"light_lux"`
 
 	// The current hardware payload contains humidity,
-	// but it is intentionally not persisted because it
-	// is outside the confirmed dashboard requirements.
+	// but it is not saved as a reading because it is outside the
+	// confirmed dashboard requirements. Only the raw message log keeps it.
 	HumidityPercent *float64 `json:"humidity_percent"`
 
 	Timestamp *time.Time `json:"timestamp"`
@@ -160,6 +173,12 @@ func StartFromEnv(
 				subscriber.doorTopic,
 				subscriber.handleDoor,
 			)
+
+			subscriber.subscribe(
+				client,
+				counterTopic,
+				subscriber.handleCounter,
+			)
 		},
 	)
 
@@ -223,6 +242,43 @@ func (s *Subscriber) subscribe(
 	)
 }
 
+// logMessage keeps a live message exactly as sent, for the Sensor live section.
+// A retained message is an old one the broker sends again after each reconnect.
+func (s *Subscriber) logMessage(ctx context.Context, message mqtt.Message) {
+	parts := strings.Split(message.Topic(), "/")
+	sensor := strings.Join(parts[max(0, len(parts)-2):], "/")
+	body := message.Payload()
+
+	var object map[string]json.RawMessage
+
+	if message.Retained() ||
+		!loggedSensor.MatchString(sensor) ||
+		len(body) > maxLoggedBytes ||
+		!utf8.Valid(body) ||
+		json.Unmarshal(body, &object) != nil ||
+		object == nil {
+
+		return
+	}
+
+	if err := s.store.SaveMessage(ctx, sensor, string(body), time.Now()); err != nil {
+		log.Printf("message log failed: %v", err)
+	}
+}
+
+func (s *Subscriber) handleCounter(
+	_ mqtt.Client,
+	message mqtt.Message,
+) {
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		5*time.Second,
+	)
+	defer cancel()
+
+	s.logMessage(ctx, message)
+}
+
 func (s *Subscriber) handleEnvironment(
 	_ mqtt.Client,
 	message mqtt.Message,
@@ -234,6 +290,8 @@ func (s *Subscriber) handleEnvironment(
 	defer cancel()
 
 	log.Printf("MQTT message on %s", message.Topic())
+
+	s.logMessage(ctx, message)
 
 	var payload envPayload
 
@@ -310,6 +368,8 @@ func (s *Subscriber) handleAC(
 	defer cancel()
 
 	log.Printf("MQTT message on %s", message.Topic())
+
+	s.logMessage(ctx, message)
 
 	var payload acPayload
 

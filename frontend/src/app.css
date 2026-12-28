@@ -1359,6 +1359,74 @@ input[type="checkbox"] {
   font-size: 0.75rem;
 }
 
+/* ---------- Sensor live (admin) ---------- */
+/* Phones scroll the tables sideways, not the page. */
+.sensor-log { grid-template-columns: minmax(0, 1fr); }
+.sensor-log .energy-ranges { flex-wrap: wrap; }
+
+.sensor-log h3 { margin: 8px 0 0; font-size: 1rem; }
+
+.sensor-log-bar,
+.sensor-log-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sensor-log-export { margin-left: auto; }
+.sensor-log-export select { max-width: 100%; min-height: 40px; }
+.sensor-log-export a { text-align: center; text-decoration: none; }
+
+.sensor-log table {
+  width: 100%;
+  min-width: 38rem;
+  border-collapse: collapse;
+}
+
+.sensor-log th,
+.sensor-log td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A door message is one long word; without this it pushes the last columns out of view. */
+.sensor-log .energy-scroll > table > tbody > tr > td:nth-child(2) { overflow-wrap: anywhere; }
+.sensor-log .energy-scroll > table > tbody > tr > td:nth-child(n + 3) { white-space: nowrap; }
+
+.sensor-log-toggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  white-space: nowrap;
+}
+
+.sensor-log-toggle::before { content: "\25B8  "; }
+.sensor-log-toggle[aria-expanded="true"]::before { content: "\25BE  "; }
+
+.sensor-log summary {
+  padding: 8px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sensor-log-rows {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.sensor-log-rows td:first-child { white-space: nowrap; }
+
+.sensor-log-rows td:last-child {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
 /* ---------- People in the room ---------- */
 .occupancy-figures {
   display: flex;
