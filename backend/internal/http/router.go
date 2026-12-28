@@ -137,6 +137,11 @@ func NewRouter(
 			db,
 		)
 
+	sensorLogHandler :=
+		handler.NewSensorLogHandler(
+			db,
+		)
+
 	router.Route(
 		"/api/v1",
 		func(r chi.Router) {
@@ -258,6 +263,21 @@ func NewRouter(
 					admin.Put(
 						"/admin/nodes/{nodeID}/zone",
 						nodeHandler.SetZone,
+					)
+
+					admin.Get(
+						"/admin/sensor-log",
+						sensorLogHandler.Summary,
+					)
+
+					admin.Get(
+						"/admin/sensor-log/{day}",
+						sensorLogHandler.Day,
+					)
+
+					admin.Get(
+						"/admin/sensor-log.csv",
+						sensorLogHandler.CSV,
 					)
 
 					admin.Get(

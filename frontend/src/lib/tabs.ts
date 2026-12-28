@@ -2,12 +2,12 @@ import { useCallback, useSyncExternalStore } from "react";
 
 // The sections of the dashboard. The open one lives in the address (#/people), so a link
 // opens that section and the browser's Back button moves between sections.
-export const TABS = ["overview", "people", "ac", "sensors", "learn"] as const;
+export const TABS = ["overview", "people", "ac", "sensors", "live", "learn"] as const;
 
 export type TabId = (typeof TABS)[number];
 
 // Sections only an admin sees.
-export const ADMIN_TABS: readonly TabId[] = ["ac", "sensors"];
+export const ADMIN_TABS: readonly TabId[] = ["ac", "sensors", "live"];
 
 export function parseTab(hash: string): TabId {
   const id = hash.replace(/^#\/?/, "");

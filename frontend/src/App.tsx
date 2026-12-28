@@ -76,6 +76,8 @@ import { AwarenessSection } from "./components/AwarenessSection";
 
 import { MoveBar } from "./components/MoveBar";
 
+import { SensorLogPanel } from "./components/SensorLogPanel";
+
 import { SideNav } from "./components/SideNav";
 
 import {
@@ -968,6 +970,12 @@ function App() {
               handleDeleteZone
             }
           />
+          </div>
+        )}
+
+        {tab === "live" && isAdmin && (
+          <div className="tab-panel">
+            <SensorLogPanel language={language} />
           </div>
         )}
 
