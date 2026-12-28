@@ -147,7 +147,7 @@ var sensorKinds = map[string]struct {
 }{
 	"all":  {"", nil},
 	"env":  {"env/", []string{"temperature_c", "humidity_percent", "light_lux"}},
-	"ac":   {"vibration/", []string{"vibration"}},
+	"ac":   {"vibration/", []string{"vibration", "pulse_count"}},
 	"door": {"vl53l5cx/", []string{"event", "in_count", "out_count", "occupancy"}},
 }
 
