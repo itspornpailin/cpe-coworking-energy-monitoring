@@ -25,8 +25,8 @@ func updatedTime(reading telemetry.LiveReading, nodeType string) *time.Time {
 	return &reading.ReceivedAt
 }
 
-// Times returns both for each sensor. A node with no message is left out. Doors only send
-// when someone passes, so theirs comes from the stored events.
+// Times returns both for each sensor. A node with no message is left out. For a door,
+// both are the last time someone passed, from the stored events.
 func (h *NodeHandler) Times(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.db.Query(r.Context(), `
 SELECT n.node_id, n.node_type, (SELECT MAX(e.received_at) FROM occupancy_events e WHERE e.node_id = n.node_id)

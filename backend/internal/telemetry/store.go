@@ -119,6 +119,10 @@ type Store struct {
 
 	// Messages in a row with 0 pulses from each air conditioner.
 	acZeros map[string]int
+
+	// The last message of each door counter. One lock for both, held while a crossing is saved.
+	doorMu sync.Mutex
+	doors  map[string]doorCounts
 }
 
 func NewStore(db *pgxpool.Pool, saveInterval time.Duration) *Store {
@@ -127,6 +131,7 @@ func NewStore(db *pgxpool.Pool, saveInterval time.Duration) *Store {
 		live:         make(map[string]LiveReading),
 		buckets:      make(map[string]*hourlyBucket),
 		known:        make(map[string]bool),
+		doors:        make(map[string]doorCounts),
 		saveInterval: saveInterval,
 		lastSaved:    make(map[string]time.Time),
 		acDecidedAt:  make(map[string]time.Time),
