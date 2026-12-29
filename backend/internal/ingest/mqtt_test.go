@@ -205,16 +205,16 @@ func TestRawMessagesAreLogged(t *testing.T) {
 	door := `{"event":"HEARTBEAT","in_count":0,"out_count":0,"occupancy":0}`
 
 	// Not readings: an old stored message, unknown names, and bodies that are not a JSON object.
-	s.handleCounter(nil, message("vl53l5cx/node_98", `{"event":"OLD"}`, true))
-	s.handleCounter(nil, message("vl53l5cx/stranger", door, false))
+	s.handleDoor(nil, message("vl53l5cx/node_98", `{"event":"OLD"}`, true))
+	s.handleDoor(nil, message("vl53l5cx/stranger", door, false))
 	s.handleEnvironment(nil, message("env/stranger", env, false))
 	for _, bad := range []string{"", "null", "=1+1", "[1]", "{\"event\":\"\xff\"}", `{"event":"` + strings.Repeat("x", 600) + `"}`} {
-		s.handleCounter(nil, message("vl53l5cx/node_98", bad, false))
+		s.handleDoor(nil, message("vl53l5cx/node_98", bad, false))
 	}
 
 	s.handleEnvironment(nil, message("env/desk_98", env, false))
 	s.handleAC(nil, message("vibration/ac98", ac, false))
-	s.handleCounter(nil, message("vl53l5cx/node_98", door, false))
+	s.handleDoor(nil, message("vl53l5cx/node_98", door, false))
 
 	var got []string
 	if err := db.QueryRow(ctx,
@@ -226,5 +226,83 @@ func TestRawMessagesAreLogged(t *testing.T) {
 	want := []string{"env/desk_98 " + env, "vibration/ac98 " + ac, "vl53l5cx/node_98 " + door}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("logged %q, want %q", got, want)
+	}
+}
+
+// Both doors change one room count, from in_count and out_count alone.
+func TestDoorMessagesChangeTheRoomCount(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	ctx := context.Background()
+	db, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	// Tests of other packages run at the same time and change the same room count.
+	conn, err := db.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+
+	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(1)"); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.Exec(ctx, `UPDATE room_occupancy SET current_count = 0, updated_at = NOW()`); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Subscriber{store: telemetry.NewStore(db, time.Minute)}
+
+	for _, step := range []struct {
+		node, body string
+		retained   bool
+		want       int
+	}{
+		{"node_16", `{"node_id":"a","event":"HEARTBEAT","in_count":7,"out_count":3,"occupancy":4}`, false, 0},
+		{"node_17", `{"node_id":"b","event":"HEARTBEAT","in_count":0,"out_count":0,"occupancy":0}`, false, 0},
+		{"node_16", `{"node_id":"a","event":"IN","in_count":8,"out_count":3,"occupancy":9}`, false, 1},
+		{"node_17", `{"node_id":"b","event":"HEARTBEAT","in_count":2,"out_count":0,"occupancy":2}`, false, 3},
+		{"node_17", `{"node_id":"b","event":"HEARTBEAT","in_count":2,"out_count":0,"occupancy":2}`, false, 3},
+		{"node_16", `{"node_id":"a","event":"OUT","in_count":8,"out_count":4,"occupancy":8}`, false, 2},
+
+		// Not counted, and not a new starting point either.
+		{"node_16", `{"node_id":"a","in_count":20,"out_count":4}`, true, 2},
+		{"node_16", `{"node_id":"a","in_count":20}`, false, 2},
+		{"node_16", `{"node_id":"a","in_count":20,"out_count":-1}`, false, 2},
+		{"node_16", `{"node_id":"a","in_count":"20","out_count":4}`, false, 2},
+		{"node_16", `{"node_id":"a","event":"IN","in_count":9,"out_count":4}`, false, 3},
+
+		// Other names are not doors of this room.
+		{"node_18", `{"node_id":"c","in_count":0,"out_count":0}`, false, 3},
+		{"node_18", `{"node_id":"c","in_count":5,"out_count":0}`, false, 3},
+	} {
+		s.handleDoor(nil, fakeMessage{
+			topic: "greenoffice/sensor/vl53l5cx/" + step.node, body: step.body, retained: step.retained,
+		})
+
+		var count int
+		if err := db.QueryRow(ctx, `SELECT current_count FROM room_occupancy`).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != step.want {
+			t.Fatalf("after %s %s: count %d, want %d", step.node, step.body, count, step.want)
+		}
+	}
+
+	var doors string
+	if err := db.QueryRow(ctx, `
+		SELECT string_agg(node_id || ' ' || event_type, ',' ORDER BY id)
+		FROM (SELECT * FROM occupancy_events ORDER BY id DESC LIMIT 5) last`).Scan(&doors); err != nil {
+		t.Fatal(err)
+	}
+	if want := "door_left one_in,door_right one_in,door_right one_in,door_left one_out,door_left one_in"; doors != want {
+		t.Errorf("stored %q, want %q", doors, want)
 	}
 }

@@ -30,10 +30,19 @@ type Subscriber struct {
 }
 
 type doorPayload struct {
-	NodeID    string `json:"node_id"`
-	Direction string `json:"direction"`
+	// The board's MAC, which tells a replaced board from a restarted one.
+	NodeID string `json:"node_id"`
 
-	Timestamp *time.Time `json:"timestamp"`
+	// People counted since the board started. The board also sends event and occupancy:
+	// event misses some crossings, and occupancy only knows its own door.
+	InCount  *int `json:"in_count"`
+	OutCount *int `json:"out_count"`
+}
+
+// Which door each counter hangs on, seen with the 2D map in front of you.
+var doorNodes = map[string]string{
+	"node_16": "door_left",
+	"node_17": "door_right",
 }
 
 // Node names from the hardware team's mapping sheet. The last topic segment names
@@ -47,14 +56,8 @@ var (
 	loggedSensor = regexp.MustCompile(`^(env/desk_\d{2}|vibration/ac\d{1,2}|vl53l5cx/node_\d{1,2})$`)
 )
 
-const (
-	// The door counters send here, with counts instead of the direction that doorTopic expects,
-	// so their messages are only logged.
-	counterTopic = "greenoffice/sensor/vl53l5cx/+"
-
-	// Real messages are about 120 bytes; the broker is public.
-	maxLoggedBytes = 500
-)
+// Real messages are about 120 bytes; the broker is public.
+const maxLoggedBytes = 500
 
 type envPayload struct {
 	TemperatureC *float64 `json:"temperature_c"`
@@ -111,7 +114,7 @@ func StartFromEnv(
 
 		doorTopic: envOr(
 			"MQTT_DOOR_TOPIC",
-			"greenoffice/sensor/door/+",
+			"greenoffice/sensor/vl53l5cx/+",
 		),
 	}
 
@@ -176,12 +179,6 @@ func StartFromEnv(
 				client,
 				subscriber.doorTopic,
 				subscriber.handleDoor,
-			)
-
-			subscriber.subscribe(
-				client,
-				counterTopic,
-				subscriber.handleCounter,
 			)
 		},
 	)
@@ -268,19 +265,6 @@ func (s *Subscriber) logMessage(ctx context.Context, message mqtt.Message) {
 	if err := s.store.SaveMessage(ctx, sensor, string(body), time.Now()); err != nil {
 		log.Printf("message log failed: %v", err)
 	}
-}
-
-func (s *Subscriber) handleCounter(
-	_ mqtt.Client,
-	message mqtt.Message,
-) {
-	ctx, cancel := context.WithTimeout(
-		context.Background(),
-		5*time.Second,
-	)
-	defer cancel()
-
-	s.logMessage(ctx, message)
 }
 
 func (s *Subscriber) handleEnvironment(
@@ -441,6 +425,15 @@ func (s *Subscriber) handleDoor(
 	)
 	defer cancel()
 
+	s.logMessage(ctx, message)
+
+	nodeID, known := doorNodes[topicSuffix(message.Topic())]
+
+	// A retained message is an old one the broker sends again after each reconnect.
+	if !known || message.Retained() {
+		return
+	}
+
 	var payload doorPayload
 
 	if err := json.Unmarshal(
@@ -456,18 +449,20 @@ func (s *Subscriber) handleDoor(
 		return
 	}
 
-	nodeID := canonicalDoorNodeID(payload.NodeID)
-	if nodeID == "" {
-		nodeID = canonicalDoorNodeID(
-			topicSuffix(message.Topic()),
-		)
+	if payload.InCount == nil || *payload.InCount < 0 ||
+		payload.OutCount == nil || *payload.OutCount < 0 {
+
+		log.Printf("invalid in_count or out_count from %s", nodeID)
+		return
 	}
 
-	if err := s.store.RecordDoor(
+	if err := s.store.CountDoor(
 		ctx,
 		nodeID,
-		payload.Direction,
-		chooseTimestamp(payload.Timestamp),
+		payload.NodeID,
+		*payload.InCount,
+		*payload.OutCount,
+		time.Now(),
 	); err != nil {
 
 		log.Printf(
@@ -475,17 +470,6 @@ func (s *Subscriber) handleDoor(
 			err,
 		)
 	}
-}
-
-// The doors may call themselves "left"/"right" or "door_left"/"door_right".
-func canonicalDoorNodeID(value string) string {
-	value = strings.ToLower(strings.TrimSpace(value))
-
-	if value == "left" || value == "right" {
-		return "door_" + value
-	}
-
-	return value
 }
 
 // maxClockSkew is how far a message's own timestamp may be from the server

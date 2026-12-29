@@ -69,7 +69,7 @@ test("the latest value comes from today's rows, else from the summary", () => {
 test("every installed sensor is listed, even one that never sent", () => {
   const listed = withInstalled([row("12:00:00", "vibration/ac1"), row("12:00:00", "vibration/ac9")]);
 
-  assert.equal(listed.length, 16); // 7 room sensors, 7 ACs, 1 door counter, and the unlisted ac9
+  assert.equal(listed.length, 17); // 7 room sensors, 7 ACs, 2 door counters, and the unlisted ac9
   assert.deepEqual(listed.find(([, sensor]) => sensor === "env/desk_07"), ["", "env/desk_07", ""]);
   assert.equal(listed.filter(([, sensor]) => sensor === "vibration/ac1").length, 1);
   assert.equal(listed.find(([, sensor]) => sensor === "vibration/ac1")?.[0], "2026-12-28 12:00:00");

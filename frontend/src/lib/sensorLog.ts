@@ -87,11 +87,12 @@ export function latestPerSensor(summary: SensorMessage[], today: SensorMessage[]
   return [...latest.values()].sort((a, b) => bySensor(a[1], b[1]));
 }
 
-// From the hardware team's mapping sheet, plus the door counter that is sending.
+// From the hardware team's mapping sheet, plus the two door counters.
 // Any other sensor shows up by itself once it sends.
 const INSTALLED = [
   ...[1, 2, 3, 4, 5, 6, 7].flatMap((n) => [`env/desk_0${n}`, `vibration/ac${n}`]),
   "vl53l5cx/node_16",
+  "vl53l5cx/node_17",
 ];
 
 // Adds the installed sensors that have no message, with an empty time and payload.

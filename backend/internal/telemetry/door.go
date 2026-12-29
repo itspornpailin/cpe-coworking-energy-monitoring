@@ -1,13 +1,12 @@
-// People counting: each doorway node reports one person going IN or OUT, and the server
-// keeps the count for the room. The nodes' own counters are ignored, because each door
-// only knows about itself.
+// People counting: each doorway node sends how many people it has counted in and out since it
+// started. The server adds the increases of both doors to one count for the room.
 package telemetry
 
 import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"log"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -15,31 +14,77 @@ import (
 	"github.com/itspornpailin/cpe-coworking-energy-monitoring/backend/internal/domain"
 )
 
-// doorEvent turns the direction a door node sends into the event to store.
-func doorEvent(direction string) (domain.OccupancyEventType, int, error) {
-	switch strings.ToUpper(strings.TrimSpace(direction)) {
-	case "IN":
-		return domain.OccupancyOneIn, 1, nil
-	case "OUT":
-		return domain.OccupancyOneOut, -1, nil
-	}
+// maxDoorRise is the most people one message may add in one direction. The largest seen from
+// the hardware was 2. The broker is public, so a sender must not be able to add thousands.
+const maxDoorRise = 50
 
-	return "", 0, fmt.Errorf("direction must be IN or OUT")
+// doorCounts is what a door node said in one message.
+type doorCounts struct {
+	// The board's own ID. It changes when the board at a door is replaced.
+	board string
+
+	in, out int
+	at      time.Time
 }
 
-// RecordDoor stores one crossing and updates the room's count, which never goes
-// below zero. Only door nodes already registered in sensor_nodes are accepted.
+// crossedSince returns how many people went in and out between two messages of one door.
+// It returns 0 when the two cannot be compared, so now is only a new starting point: the first
+// message, a new day, a restarted board (its counts go back to 0), a replaced board, or a rise
+// too large to be true.
+func crossedSince(previous, now doorCounts) (in, out int) {
+	in, out = now.in-previous.in, now.out-previous.out
+
+	if previous.at.Before(midnight(now.at)) ||
+		previous.board != now.board ||
+		in < 0 || out < 0 ||
+		in > maxDoorRise || out > maxDoorRise {
+
+		return 0, 0
+	}
+
+	return in, out
+}
+
+// CountDoor updates the room's count from the running totals a door node sent.
+func (s *Store) CountDoor(
+	ctx context.Context,
+	nodeID string,
+	board string,
+	in int,
+	out int,
+	at time.Time,
+) error {
+	s.doorMu.Lock()
+	defer s.doorMu.Unlock()
+
+	previous, now := s.doors[nodeID], doorCounts{board: board, in: in, out: out, at: at}
+	peopleIn, peopleOut := crossedSince(previous, now)
+
+	if peopleIn+peopleOut > 0 {
+		// After a failed save the old totals stay, so the next message counts these people.
+		if err := s.RecordDoor(ctx, nodeID, peopleIn, peopleOut, at); err != nil {
+			return err
+		}
+	} else if previous.in != in || previous.out != out {
+		log.Printf("door %s: counting starts from %d in, %d out (was %d, %d)",
+			nodeID, in, out, previous.in, previous.out)
+	}
+
+	s.doors[nodeID] = now
+
+	return nil
+}
+
+// RecordDoor stores the people who went through a door, one event each, and updates the
+// room's count, which never goes below zero. Only door nodes already registered in
+// sensor_nodes are accepted.
 func (s *Store) RecordDoor(
 	ctx context.Context,
 	nodeID string,
-	direction string,
-	measuredAt time.Time,
+	in int,
+	out int,
+	at time.Time,
 ) error {
-	eventType, delta, err := doorEvent(direction)
-	if err != nil {
-		return err
-	}
-
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -61,27 +106,35 @@ SELECT EXISTS (
 	}
 
 	// A crossing just after midnight must not add to yesterday's count.
-	if err := resetIfNewDay(ctx, tx, time.Now()); err != nil {
+	if err := resetIfNewDay(ctx, tx, at); err != nil {
 		return err
 	}
 
-	var countAfter int
+	// In before out, so people who only passed through do not make an empty room negative.
+	for i := range in + out {
+		eventType, delta := domain.OccupancyOneIn, 1
+		if i >= in {
+			eventType, delta = domain.OccupancyOneOut, -1
+		}
 
-	if err := tx.QueryRow(ctx, `
+		var countAfter int
+
+		if err := tx.QueryRow(ctx, `
 UPDATE room_occupancy
-SET current_count = GREATEST(0, current_count + $1), updated_at = NOW()
+SET current_count = GREATEST(0, current_count + $1), updated_at = $2
 RETURNING current_count;`,
-		delta,
-	).Scan(&countAfter); err != nil {
-		return err
-	}
+			delta, at,
+		).Scan(&countAfter); err != nil {
+			return err
+		}
 
-	if _, err := tx.Exec(ctx, `
+		if _, err := tx.Exec(ctx, `
 INSERT INTO occupancy_events (node_id, event_type, delta, count_after, measured_at)
 VALUES ($1, $2, $3, $4, $5);`,
-		nodeID, string(eventType), delta, countAfter, normalizeTime(measuredAt),
-	); err != nil {
-		return err
+			nodeID, string(eventType), delta, countAfter, normalizeTime(at),
+		); err != nil {
+			return err
+		}
 	}
 
 	return tx.Commit(ctx)
@@ -107,14 +160,14 @@ func (s *Store) ResetOccupancyIfNewDay(ctx context.Context, now time.Time) error
 // resetIfNewDay stores the reset as a door-less manual_adjustment at midnight, so the
 // graph drops to 0 there. It does nothing when the count already changed today or is 0.
 func resetIfNewDay(ctx context.Context, tx pgx.Tx, now time.Time) error {
-	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	dayStart := midnight(now)
 
 	var count int
 
 	err := tx.QueryRow(ctx, `
 SELECT current_count FROM room_occupancy
 WHERE updated_at < $1 AND current_count > 0
-FOR UPDATE;`, midnight).Scan(&count)
+FOR UPDATE;`, dayStart).Scan(&count)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil
 	}
@@ -124,11 +177,15 @@ FOR UPDATE;`, midnight).Scan(&count)
 
 	if _, err := tx.Exec(ctx, `
 INSERT INTO occupancy_events (node_id, event_type, delta, count_after, measured_at, received_at)
-VALUES (NULL, 'manual_adjustment', $1, 0, $2, $2);`, -count, midnight); err != nil {
+VALUES (NULL, 'manual_adjustment', $1, 0, $2, $2);`, -count, dayStart); err != nil {
 		return err
 	}
 
-	_, err = tx.Exec(ctx, `UPDATE room_occupancy SET current_count = 0, updated_at = $1;`, midnight)
+	_, err = tx.Exec(ctx, `UPDATE room_occupancy SET current_count = 0, updated_at = $1;`, dayStart)
 
 	return err
+}
+
+func midnight(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
 }

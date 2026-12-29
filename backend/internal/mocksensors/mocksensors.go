@@ -185,9 +185,9 @@ func walkThroughDoors(ctx context.Context, db *pgxpool.Pool, store *telemetry.St
 	}
 
 	for _, step := range crossings(count, DoorTarget(simulatedTime(now))) {
-		direction := "IN"
+		in, out := 1, 0
 		if step < 0 {
-			direction = "OUT"
+			in, out = 0, 1
 		}
 
 		door := "door_left"
@@ -195,7 +195,7 @@ func walkThroughDoors(ctx context.Context, db *pgxpool.Pool, store *telemetry.St
 			door = "door_right"
 		}
 
-		if err := store.RecordDoor(ctx, door, direction, now); err != nil {
+		if err := store.RecordDoor(ctx, door, in, out, now); err != nil {
 			log.Printf("mock sensors: %s: %v", door, err)
 		}
 	}

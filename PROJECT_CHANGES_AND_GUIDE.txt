@@ -174,9 +174,8 @@ Things that were NOT changed or built:
    - ON/OFF hardware and "suggest zones from data" were not built.
 
 Door people counting: this work had removed it; it is restored by migration 00015. The
-server listens on greenoffice/sensor/door/+ (MQTT_DOOR_TOPIC) for node_id, direction (IN or
-OUT) and timestamp from door_left and door_right, and keeps the room count in room_occupancy.
-No screen shows the count.
+server listens on greenoffice/sensor/vl53l5cx/+ (MQTT_DOOR_TOPIC) for in_count and out_count
+from node_16 (left door) and node_17 (right door), and keeps the room count in room_occupancy.
 
 =====================================================================
 PART 2. HOW TO RUN THE WEBSITE YOURSELF
