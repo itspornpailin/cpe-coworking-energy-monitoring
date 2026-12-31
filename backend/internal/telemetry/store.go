@@ -13,6 +13,9 @@ import (
 type LiveReading struct {
 	NodeID string
 
+	// IsAC picks the silence limit: air conditioners report far more often than desk nodes.
+	IsAC bool
+
 	TemperatureC *float64
 	LightLux     *float64
 
@@ -26,58 +29,30 @@ type LiveReading struct {
 	// so a node with a wrong clock is not mistaken for a silent one.
 	ReceivedAt time.Time
 
-	// Interval is a smoothed estimate of the time between this node's messages.
-	Interval time.Duration
-
 	// DecidedAt is when IsRunning was last decided. Zero for nodes that are not air conditioners,
 	// and for an air conditioner whose state is unknown.
 	DecidedAt time.Time
 }
 
+// How long a node may stay quiet before its reading is treated as old. Fixed on purpose: a limit
+// learned from the gaps shrank to 3 minutes when a desk node sent a quick burst after starting.
+// Chosen from the messages of 13 to 31 December 2026.
 const (
-	// A node counts as silent after 3 missed messages.
-	missedMessagesBeforeStale = 3
+	// Desk nodes report every 15 minutes: 4 missed messages, and half a period for late ones.
+	deskStaleAfter = 67*time.Minute + 30*time.Second
 
-	minStaleAfter = 30 * time.Second
-
-	// Battery nodes report every 15 minutes, so the cap must sit well above that.
-	maxStaleAfter = time.Hour
-
-	// Used until two messages have been seen and the real interval is known:
-	// 3 missed messages of a 15-minute node.
-	defaultStaleAfter = 45 * time.Minute
+	// Air conditioners report every minute. Most short drop-outs of a single one ended within 19 minutes.
+	acStaleAfter = 20 * time.Minute
 )
-
-// StaleAfter is how long a node may stay quiet before its reading is treated as old.
-// It follows the node's own reporting rhythm instead of a fixed number.
-func StaleAfter(reading LiveReading) time.Duration {
-	if reading.Interval <= 0 {
-		return defaultStaleAfter
-	}
-
-	return min(
-		max(missedMessagesBeforeStale*reading.Interval, minStaleAfter),
-		maxStaleAfter,
-	)
-}
 
 // IsStale reports whether the node has been quiet for too long.
 func IsStale(reading LiveReading, now time.Time) bool {
-	return now.Sub(reading.ReceivedAt) > StaleAfter(reading)
-}
-
-// smoothInterval folds a new gap between messages into the running estimate.
-// Gaps longer than maxStaleAfter mean the node was offline, so they are ignored.
-func smoothInterval(previous, gap time.Duration) time.Duration {
-	if gap <= 0 || gap > maxStaleAfter {
-		return previous
+	limit := deskStaleAfter
+	if reading.IsAC {
+		limit = acStaleAfter
 	}
 
-	if previous <= 0 {
-		return gap
-	}
-
-	return (7*previous + 3*gap) / 10
+	return now.Sub(reading.ReceivedAt) > limit
 }
 
 type hourlyBucket struct {
@@ -120,6 +95,9 @@ type Store struct {
 	// Messages in a row with 0 pulses from each air conditioner.
 	acZeros map[string]int
 
+	// When each air conditioner last sent pulse_count.
+	acPulseAt map[string]time.Time
+
 	// The last message of each door counter. One lock for both, held while a crossing is saved.
 	doorMu sync.Mutex
 	doors  map[string]doorCounts
@@ -136,6 +114,7 @@ func NewStore(db *pgxpool.Pool, saveInterval time.Duration) *Store {
 		lastSaved:    make(map[string]time.Time),
 		acDecidedAt:  make(map[string]time.Time),
 		acZeros:      make(map[string]int),
+		acPulseAt:    make(map[string]time.Time),
 	}
 }
 
@@ -185,7 +164,7 @@ ORDER BY node_id, recorded_at DESC;`)
 
 	log.Printf("restored live readings for %d nodes", s.restore(saved, time.Now()))
 
-	return nil
+	return s.restoreACs(ctx)
 }
 
 // restore keeps the saved time as ReceivedAt, so a reading that was already old
@@ -246,10 +225,6 @@ func (s *Store) UpdateEnvironment(
 	s.mu.Lock()
 
 	live := s.live[nodeID]
-
-	if !live.ReceivedAt.IsZero() {
-		live.Interval = smoothInterval(live.Interval, now.Sub(live.ReceivedAt))
-	}
 
 	live.NodeID = nodeID
 	live.UpdatedAt = measuredAt
@@ -368,34 +343,7 @@ func (s *Store) UpdateAC(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	live := s.live[nodeID]
-
-	// Without these an air conditioner node always looks silent.
-	if !live.ReceivedAt.IsZero() {
-		live.Interval = smoothInterval(live.Interval, now.Sub(live.ReceivedAt))
-	}
-
-	live.ReceivedAt = now
-	live.NodeID = nodeID
-	live.UpdatedAt = measuredAt
-
-	if vibrationRaw != nil {
-		value := *vibrationRaw
-		live.VibrationRaw = &value
-	}
-
-	// The dashboard and the hourly log see the decided state, not the raw pulses.
-	if pulseCount != nil {
-		live.IsRunning = s.pulseLocked(nodeID, now, *pulseCount, live.IsRunning)
-		live.DecidedAt = s.acDecidedAt[nodeID]
-	} else {
-		live.IsRunning = nil
-		live.DecidedAt = time.Time{}
-		delete(s.acZeros, nodeID)
-		delete(s.acDecidedAt, nodeID)
-	}
-
-	s.live[nodeID] = live
+	live := s.receiveACLocked(nodeID, vibrationRaw, pulseCount, measuredAt, now)
 
 	// An unknown state must not count as OFF time in the hourly log.
 	if live.IsRunning == nil {

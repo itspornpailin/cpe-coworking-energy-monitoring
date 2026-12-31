@@ -60,3 +60,40 @@ func TestHourSplitByRestartIsCombined(t *testing.T) {
 			samples, onMinutes, raw, running)
 	}
 }
+
+// Runs the real restore query, on the same throwaway database.
+func TestRestoreLiveBringsBackACState(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+
+	ctx := context.Background()
+	db, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	if _, err := db.Exec(ctx, `DELETE FROM sensor_messages WHERE sensor IN ('vibration/ac95', 'vibration/ac96')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO sensor_messages (sensor, received_at, payload) VALUES
+('vibration/ac95', NOW() - INTERVAL '1 minute', '{"pulse_count":7}'),
+('vibration/ac95', NOW() - INTERVAL '2 minutes', '{"pulse_count":40}'),
+('vibration/ac96', NOW() - INTERVAL '2 days', '{"pulse_count":40}')`); err != nil {
+		t.Fatal(err)
+	}
+
+	store := NewStore(db, time.Minute)
+	if err := store.RestoreLive(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if got, _ := store.Get("ac95"); got.IsRunning == nil || !*got.IsRunning || IsStale(got, time.Now()) {
+		t.Errorf("ac95 = %+v, want ON", got)
+	}
+	if _, ok := store.Get("ac96"); ok {
+		t.Error("a message from 2 days ago was restored")
+	}
+}
