@@ -43,46 +43,22 @@ func TestRestoreKeepsSavedTimeAndSkipsLiveNodes(t *testing.T) {
 	}
 }
 
-func TestSmoothInterval(t *testing.T) {
-	if got := smoothInterval(0, 10*time.Second); got != 10*time.Second {
-		t.Errorf("first gap should be used as is, got %v", got)
-	}
+func TestSilenceLimits(t *testing.T) {
+	now := time.Now()
 
-	if got := smoothInterval(10*time.Second, 20*time.Second); got != 13*time.Second {
-		t.Errorf("0.7*10s + 0.3*20s = 13s, got %v", got)
-	}
-
-	// A node that was offline for hours must not inflate its normal interval.
-	if got := smoothInterval(10*time.Second, 3*time.Hour); got != 10*time.Second {
-		t.Errorf("long gap should be ignored, got %v", got)
-	}
-
-	// A 15-minute node with a few seconds of jitter must still teach its interval.
-	if got := smoothInterval(0, 15*time.Minute+10*time.Second); got != 15*time.Minute+10*time.Second {
-		t.Errorf("15-minute gap should be learned, got %v", got)
-	}
-
-	if got := smoothInterval(10*time.Second, 0); got != 10*time.Second {
-		t.Errorf("zero gap should be ignored, got %v", got)
-	}
-}
-
-func TestStaleAfterFollowsTheNodesOwnRhythm(t *testing.T) {
-	cases := []struct {
-		name     string
-		interval time.Duration
-		want     time.Duration
+	for _, c := range []struct {
+		name  string
+		isAC  bool
+		quiet time.Duration
+		stale bool
 	}{
-		{"unknown interval uses the default", 0, defaultStaleAfter},
-		{"3 missed messages", 20 * time.Second, 60 * time.Second},
-		{"very chatty node still gets the minimum", time.Second, minStaleAfter},
-		{"15-minute battery node gets 45 minutes", 15 * time.Minute, 45 * time.Minute},
-		{"very slow node is capped", time.Hour, maxStaleAfter},
-	}
-
-	for _, c := range cases {
-		if got := StaleAfter(LiveReading{Interval: c.interval}); got != c.want {
-			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		{"desk node after 4 missed messages", false, 61 * time.Minute, false},
+		{"desk node that stopped", false, 68 * time.Minute, true},
+		{"air conditioner after a drop-out", true, 19 * time.Minute, false},
+		{"air conditioner that stopped", true, 21 * time.Minute, true},
+	} {
+		if got := IsStale(LiveReading{IsAC: c.isAC, ReceivedAt: now.Add(-c.quiet)}, now); got != c.stale {
+			t.Errorf("%s: stale %v, want %v", c.name, got, c.stale)
 		}
 	}
 }
@@ -94,20 +70,10 @@ func TestIsStaleUsesArrivalTimeNotTheDeviceClock(t *testing.T) {
 	fresh := LiveReading{
 		UpdatedAt:  time.Unix(0, 0),
 		ReceivedAt: now.Add(-5 * time.Second),
-		Interval:   10 * time.Second,
 	}
 
 	if IsStale(fresh, now) {
 		t.Error("a node heard from 5s ago must not be stale")
-	}
-
-	silent := LiveReading{
-		ReceivedAt: now.Add(-2 * time.Minute),
-		Interval:   10 * time.Second,
-	}
-
-	if !IsStale(silent, now) {
-		t.Error("a 10s node silent for 2 minutes must be stale")
 	}
 }
 
@@ -121,7 +87,7 @@ func TestUpdateACMarksTheNodeAsHeardFrom(t *testing.T) {
 	}
 
 	reading, ok := s.Get("ac_01")
-	if !ok || IsStale(reading, time.Now()) {
+	if !ok || !reading.IsAC || IsStale(reading, time.Now()) {
 		t.Fatalf("fresh AC reading is stale: ok=%v, received %v", ok, reading.ReceivedAt)
 	}
 }

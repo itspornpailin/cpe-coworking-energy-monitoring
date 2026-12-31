@@ -3,6 +3,7 @@ package ingest
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -135,7 +136,8 @@ func StartFromEnv(
 		).
 		SetAutoReconnect(true).
 		SetConnectRetry(true).
-		SetConnectRetryInterval(5 * time.Second)
+		SetConnectRetryInterval(5 * time.Second).
+		SetMaxReconnectInterval(time.Minute) // the default of 10 minutes would silence every node
 
 	if username := strings.TrimSpace(
 		os.Getenv("MQTT_USERNAME"),
@@ -163,19 +165,19 @@ func StartFromEnv(
 				brokerURL,
 			)
 
-			subscriber.subscribe(
+			go subscriber.subscribe(
 				client,
 				subscriber.envTopic,
 				subscriber.handleEnvironment,
 			)
 
-			subscriber.subscribe(
+			go subscriber.subscribe(
 				client,
 				subscriber.acTopic,
 				subscriber.handleAC,
 			)
 
-			subscriber.subscribe(
+			go subscriber.subscribe(
 				client,
 				subscriber.doorTopic,
 				subscriber.handleDoor,
@@ -214,33 +216,39 @@ func (s *Subscriber) Close() {
 	s.client.Disconnect(250)
 }
 
+// How long to wait before asking for a topic again.
+var subscribeRetry = 5 * time.Second
+
+// subscribe tries until it works or the connection drops: the server hears nothing from a topic
+// it failed to subscribe to, and every node on it would look silent.
 func (s *Subscriber) subscribe(
 	client mqtt.Client,
 	topic string,
 	handler mqtt.MessageHandler,
 ) {
-	token := client.Subscribe(
-		topic,
-		1,
-		handler,
-	)
+	for {
+		token := client.Subscribe(topic, 1, handler)
+		token.Wait()
 
-	token.Wait()
+		err := token.Error()
 
-	if err := token.Error(); err != nil {
-		log.Printf(
-			"MQTT subscribe failed for %s: %v",
-			topic,
-			err,
-		)
+		// The library does not report a refusal (0x80) as an error.
+		if result, ok := token.(*mqtt.SubscribeToken); ok && err == nil && result.Result()[topic] == 0x80 {
+			err = errors.New("refused by the broker")
+		}
 
-		return
+		if err == nil {
+			log.Printf("MQTT subscribed: %s", topic)
+			return
+		}
+
+		log.Printf("MQTT subscribe failed for %s: %v", topic, err)
+		time.Sleep(subscribeRetry)
+
+		if !client.IsConnectionOpen() {
+			return // subscribes again when it reconnects
+		}
 	}
-
-	log.Printf(
-		"MQTT subscribed: %s",
-		topic,
-	)
 }
 
 // logMessage keeps a live message exactly as sent, for the Sensor live section.

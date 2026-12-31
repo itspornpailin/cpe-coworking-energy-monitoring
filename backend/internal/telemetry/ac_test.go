@@ -82,9 +82,64 @@ func TestVibrationAloneGivesNoState(t *testing.T) {
 		t.Error("an unknown state was counted in the hourly log")
 	}
 
-	// A board that goes back to old firmware must not show its last state forever.
+	// One message without pulse_count is not a reason to forget the state.
 	send(&pulses)
+	if got := send(nil); got.IsRunning == nil || !*got.IsRunning || got.DecidedAt.IsZero() {
+		t.Errorf("one message without pulses: %+v", got)
+	}
+
+	// A board that goes back to old firmware must not show its last state forever.
+	s.acPulseAt["ac_01"] = time.Now().Add(-acStaleAfter - time.Second)
 	if got := send(nil); got.IsRunning != nil || !got.DecidedAt.IsZero() {
 		t.Errorf("vibration only after pulses: %+v", got)
+	}
+}
+
+// A restart must bring back the state, the count of zeros and the times, and count nothing twice.
+func TestReplayRestoresACs(t *testing.T) {
+	s := NewStore(nil, time.Minute)
+	now := time.Now()
+
+	var saved []savedMessage
+	add := func(node, payload string) {
+		at := now.Add(time.Duration(len(saved)-100) * time.Second)
+		saved = append(saved, savedMessage{"vibration/" + node, at, payload})
+	}
+
+	add("ac1", `{"vibration":1,"pulse_count":40}`)
+	add("ac1", `{"vibration":1,"pulse_count":7}`)
+	add("ac2", `{"pulse_count":40}`)
+	for range 4 {
+		add("ac2", `{"pulse_count":0}`)
+	}
+	add("ac3", `{"vibration":1}`)
+	for _, refused := range []string{`{"pulse_count":"x"}`, `{"pulse_count":-1}`, `{"vibration":2,"pulse_count":0}`, `{}`} {
+		add("ac2", refused)
+	}
+	s.replayAC(saved)
+
+	ac1, _ := s.Get("ac1")
+	if ac1.IsRunning == nil || !*ac1.IsRunning || !ac1.DecidedAt.Equal(saved[1].receivedAt) ||
+		!ac1.ReceivedAt.Equal(saved[1].receivedAt) || IsStale(ac1, now) {
+		t.Errorf("weak vibration after ON: %+v", ac1)
+	}
+	if ac3, _ := s.Get("ac3"); ac3.IsRunning != nil {
+		t.Errorf("no pulse_count, but a state: %+v", ac3)
+	}
+	if len(s.buckets) != 0 {
+		t.Error("old messages were counted again in the hourly log")
+	}
+
+	// The 4 zeros still count, so the next one is OFF.
+	if ac2, _ := s.Get("ac2"); ac2.IsRunning == nil || !*ac2.IsRunning {
+		t.Errorf("4 zeros: %+v", ac2)
+	}
+	s.known["ac2"] = true
+	zero := 0
+	if err := s.UpdateAC(context.Background(), "ac2", nil, &zero, now); err != nil {
+		t.Fatal(err)
+	}
+	if ac2, _ := s.Get("ac2"); ac2.IsRunning == nil || *ac2.IsRunning {
+		t.Errorf("5 zeros: %+v", ac2)
 	}
 }

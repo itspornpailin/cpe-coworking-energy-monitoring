@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -30,6 +31,46 @@ func TestClientIDIsUnique(t *testing.T) {
 	a, b := uniqueClientID("cpe-web-backend"), uniqueClientID("cpe-web-backend")
 	if a == b || !strings.HasPrefix(a, "cpe-web-backend-") {
 		t.Errorf("client IDs %q and %q", a, b)
+	}
+}
+
+type fakeToken struct {
+	mqtt.Token
+	err error
+}
+
+func (f fakeToken) Wait() bool   { return true }
+func (f fakeToken) Error() error { return f.err }
+
+// flakyClient refuses the first two subscriptions.
+type flakyClient struct {
+	mqtt.Client
+	open  bool
+	tries int
+}
+
+func (f *flakyClient) IsConnectionOpen() bool { return f.open }
+func (f *flakyClient) Subscribe(string, byte, mqtt.MessageHandler) mqtt.Token {
+	f.tries++
+	if f.tries <= 2 {
+		return fakeToken{err: errors.New("no")}
+	}
+	return fakeToken{}
+}
+
+func TestSubscribeTriesAgain(t *testing.T) {
+	defer func(old time.Duration) { subscribeRetry = old }(subscribeRetry)
+	subscribeRetry = 0
+
+	for _, c := range []struct {
+		open bool
+		want int
+	}{{true, 3}, {false, 1}} {
+		client := &flakyClient{open: c.open}
+		(&Subscriber{}).subscribe(client, "a/+", nil)
+		if client.tries != c.want {
+			t.Errorf("connection open %v: %d tries, want %d", c.open, client.tries, c.want)
+		}
 	}
 }
 
@@ -83,7 +124,7 @@ func TestHardwareMessages(t *testing.T) {
 		return reading
 	}
 
-	// Boards that do not send pulse_count yet are heard from, but have no ON/OFF.
+	// Boards that never sent pulse_count are heard from, but have no ON/OFF.
 	for _, want := range []int{1, 0} {
 		got := ac(fmt.Sprintf(`{"node_id":"3c0f02a3f188","vibration":%d}`, want))
 		if got.IsRunning != nil || got.ReceivedAt.IsZero() ||
