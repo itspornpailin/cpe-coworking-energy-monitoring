@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// Any pulse is ON at once. OFF needs 5 zeros in a row; fewer keep the last state and the time
-// it was decided.
+// 5 pulses or more is ON at once. OFF needs 5 zeros in a row. Anything else keeps the last state
+// and the time it was decided.
 func TestACStateFollowsPulseCount(t *testing.T) {
 	s := NewStore(nil, time.Minute)
 	s.known["ac_01"] = true
@@ -18,15 +18,17 @@ func TestACStateFollowsPulseCount(t *testing.T) {
 		decided bool
 	}{
 		{0, "unknown", false}, // nothing known yet, one zero is not enough
-		{1, "ON", true},
+		{4, "unknown", false}, // too weak to say ON
+		{5, "ON", true},
 		{0, "ON", false}, {0, "ON", false}, {0, "ON", false}, {0, "ON", false},
 		{17, "ON", true}, // the zeros before this no longer count
 		{0, "ON", false}, {0, "ON", false}, {0, "ON", false}, {0, "ON", false},
-		{1, "ON", true},
+		{1, "ON", false}, // weak: stays ON, and the zeros must start again
 		{0, "ON", false}, {0, "ON", false}, {0, "ON", false}, {0, "ON", false},
 		{0, "OFF", true},
 		{0, "OFF", true},
-		{1, "ON", true},
+		{1, "OFF", false}, {4, "OFF", false}, // a stray pulse does not turn it ON
+		{5, "ON", true},
 	}
 
 	noVibration := 0
@@ -55,8 +57,8 @@ func TestACStateFollowsPulseCount(t *testing.T) {
 	}
 
 	for _, bucket := range s.buckets {
-		if bucket.SampleCount > len(steps)-1 {
-			t.Errorf("the hourly log counts %d samples; the unknown one must be left out", bucket.SampleCount)
+		if bucket.SampleCount > len(steps)-2 {
+			t.Errorf("the hourly log counts %d samples; the unknown ones must be left out", bucket.SampleCount)
 		}
 	}
 }

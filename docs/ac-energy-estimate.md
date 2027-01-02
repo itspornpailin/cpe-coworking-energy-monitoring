@@ -20,8 +20,8 @@ from the code it says so; where it is only a suggestion it says that too.
 Read from `backend/internal/energy/ac.go` and `backend/internal/ingest/mqtt.go`.
 
 1. A vibration sensor publishes `pulse_count` on `greenoffice/sensor/vibration/<node>` about
-   once a minute. `1` or more is ON; `0` five times in a row is OFF (changed 2026-12-28; it
-   was a majority vote on `vibration`).
+   once a minute. `5` or more is ON; `0` five times in a row is OFF; `1` to `4` keeps the
+   last state (ON was `1` or more until 2027-01-02).
 2. Rated electrical power while running:
    `PowerW = cooling capacity (BTU/h) / SEER`.
 3. Efficiency drops with age: `AgedSEER = SEER x (1 - M)^age`, with `M` = 1% per year if

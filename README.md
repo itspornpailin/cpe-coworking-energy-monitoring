@@ -86,7 +86,7 @@ Set `MQTT_ENABLED=true`, `MOCK_SENSORS=false`, `MQTT_BROKER_URL=tcp://broker.hiv
 | Topic | Fields |
 |---|---|
 | `greenoffice/sensor/env/desk_01` to `desk_07` | `temperature_c`, `light_lux` |
-| `greenoffice/sensor/vibration/ac1` to `ac7` | `pulse_count` (`1` or more is ON, `0` five times in a row is OFF; without it the state is unknown), `vibration` (`1` or `0`, stored but not used) |
+| `greenoffice/sensor/vibration/ac1` to `ac7` | `pulse_count` (`5` or more is ON, `0` five times in a row is OFF, anything else keeps the last state; without it the state is unknown), `vibration` (`1` or `0`, stored but not used) |
 | `greenoffice/sensor/vl53l5cx/node_16` (left door) and `node_17` (right door) | `in_count`, `out_count` (people since the board started; the server adds the increases to the room count), `node_id` (tells a replaced board from a restarted one) |
 
 The last topic segment is the sensor's name on the dashboard. Names other than `desk_NN`, `acN` and the two door nodes are ignored. `node_id` (the board's MAC) and `humidity_percent` are not stored.

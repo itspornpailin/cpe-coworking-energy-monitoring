@@ -92,12 +92,13 @@ test("the AC column goes by pulse_count, and by vibration only without it", () =
   const rows = [
     row("12:09:00", "vibration/ac4", '{"vibration":0,"pulse_count":9}'),
     row("12:08:00", "vibration/ac4", '{"vibration":1,"pulse_count":0}'),
-    row("12:07:00", "vibration/ac4", '{"pulse_count":1}'),
+    row("12:07:00", "vibration/ac4", '{"pulse_count":5}'),
+    row("12:06:30", "vibration/ac4", '{"vibration":1,"pulse_count":4}'),
     row("12:06:00", "vibration/ac4"),
     row("12:05:00", "vibration/ac4", "not json"),
   ];
 
-  assert.deepEqual(acOnShare(rows, "vibration/ac4", new Date("2026-12-28T12:10:00+07:00")), { on: 3, total: 5 });
+  assert.deepEqual(acOnShare(rows, "vibration/ac4", new Date("2026-12-28T12:10:00+07:00")), { on: 3, total: 6 });
 });
 
 test("a day's count covers only the sensors shown", () => {
