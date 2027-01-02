@@ -45,7 +45,7 @@ func TestHourSplitByRestartIsCombined(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	run(1, 1, 1)
+	run(5, 5, 5)
 	run(0, 0, 0, 0, 0) // the first four settle nothing after a restart, so they are not counted
 
 	var samples int

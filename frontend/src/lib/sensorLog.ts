@@ -103,11 +103,14 @@ export function withInstalled(latest: SensorMessage[]): SensorMessage[] {
   return [...latest, ...silent].sort((a, b) => bySensor(a[1], b[1]));
 }
 
+// Same limit as acOnPulses in backend/internal/telemetry/ac.go.
+const AC_ON_PULSES = 5;
+
 // Boards that do not send pulse_count yet are counted by vibration here; the map shows no state for them.
 function saysOn(payload: string): boolean {
   const { pulse_count: pulses, vibration } = parseMessage(payload);
 
-  return typeof pulses === "number" ? pulses > 0 : vibration === 1;
+  return typeof pulses === "number" ? pulses >= AC_ON_PULSES : vibration === 1;
 }
 
 export function acOnShare(today: SensorMessage[], sensor: string, now: Date): { on: number; total: number } | null {

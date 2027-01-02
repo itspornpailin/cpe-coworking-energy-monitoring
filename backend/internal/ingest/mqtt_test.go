@@ -137,14 +137,14 @@ func TestHardwareMessages(t *testing.T) {
 	for i, want := range []bool{true, true, true, true, true, false} {
 		pulses := 0
 		if i == 0 {
-			pulses = 1
+			pulses = 5
 		}
 		got := ac(fmt.Sprintf(`{"node_id":"3c0f02a3f188","vibration":0,"pulse_count":%d}`, pulses))
 		if got.IsRunning == nil || *got.IsRunning != want {
 			t.Errorf("message %d with %d pulses: ac1 = %+v, want running %v", i, pulses, got, want)
 		}
 	}
-	if got := ac(`{"pulse_count":2}`); got.IsRunning == nil || !*got.IsRunning {
+	if got := ac(`{"pulse_count":5}`); got.IsRunning == nil || !*got.IsRunning {
 		t.Error("pulse_count without vibration was not used")
 	}
 
