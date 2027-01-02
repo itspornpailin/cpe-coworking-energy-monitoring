@@ -47,12 +47,12 @@ export const LUX_SCALE: ColorScale = {
 };
 
 // Temperature: blue (cool) to red (hot). The scale is fixed, so a colour always means
-// the same temperature. The yellow middle is 26 °C, the air-conditioner target Thai
-// public offices were told to use in 2026; blue below 20 °C is over-cooled, red at
-// 32 °C is hot.
+// the same temperature. The yellow middle is 25 °C, the air-conditioner setting
+// announced by the Chulalongkorn University library; blue at 19 °C is over-cooled, red
+// at 31 °C is hot.
 export const TEMPERATURE_SCALE: ColorScale = {
-  min: 20,
-  max: 32,
+  min: 19,
+  max: 31,
   stops: [
     [0, [44, 123, 182]],
     [0.25, [171, 217, 233]],

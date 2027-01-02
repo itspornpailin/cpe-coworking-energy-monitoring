@@ -14,6 +14,10 @@ import (
 	"github.com/itspornpailin/cpe-coworking-energy-monitoring/backend/internal/domain"
 )
 
+// resetHour is when the count starts again from 0 (local time). Students stay in the room until
+// about 03:00, so at midnight people are still inside; at 06:00 the room is empty.
+const resetHour = 6
+
 // maxDoorRise is the most people one message may add in one direction. The largest seen from
 // the hardware was 2. The broker is public, so a sender must not be able to add thousands.
 const maxDoorRise = 50
@@ -34,7 +38,7 @@ type doorCounts struct {
 func crossedSince(previous, now doorCounts) (in, out int) {
 	in, out = now.in-previous.in, now.out-previous.out
 
-	if previous.at.Before(midnight(now.at)) ||
+	if previous.at.Before(countingDayStart(now.at)) ||
 		previous.board != now.board ||
 		in < 0 || out < 0 ||
 		in > maxDoorRise || out > maxDoorRise {
@@ -105,7 +109,7 @@ SELECT EXISTS (
 		return fmt.Errorf("unregistered door node %q", nodeID)
 	}
 
-	// A crossing just after midnight must not add to yesterday's count.
+	// A crossing just after the reset hour must not add to the previous day's count.
 	if err := resetIfNewDay(ctx, tx, at); err != nil {
 		return err
 	}
@@ -140,9 +144,9 @@ VALUES ($1, $2, $3, $4, $5);`,
 	return tx.Commit(ctx)
 }
 
-// ResetOccupancyIfNewDay sets the count to 0 once a new day has started (server time).
+// ResetOccupancyIfNewDay sets the count to 0 once a new counting day has started (server time).
 // Door counters drift: a missed or doubled crossing stays in the count until it is reset,
-// so people-counting systems reset every day, by default at midnight.
+// so people-counting systems reset every day. This one does it at resetHour.
 func (s *Store) ResetOccupancyIfNewDay(ctx context.Context, now time.Time) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -157,10 +161,10 @@ func (s *Store) ResetOccupancyIfNewDay(ctx context.Context, now time.Time) error
 	return tx.Commit(ctx)
 }
 
-// resetIfNewDay stores the reset as a door-less manual_adjustment at midnight, so the
-// graph drops to 0 there. It does nothing when the count already changed today or is 0.
+// resetIfNewDay stores the reset as a door-less manual_adjustment at resetHour, so the
+// graph drops to 0 there. It does nothing when the count already changed since then or is 0.
 func resetIfNewDay(ctx context.Context, tx pgx.Tx, now time.Time) error {
-	dayStart := midnight(now)
+	dayStart := countingDayStart(now)
 
 	var count int
 
@@ -186,6 +190,12 @@ VALUES (NULL, 'manual_adjustment', $1, 0, $2, $2);`, -count, dayStart); err != n
 	return err
 }
 
-func midnight(t time.Time) time.Time {
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
+// countingDayStart returns the latest resetHour at or before t.
+func countingDayStart(t time.Time) time.Time {
+	start := time.Date(t.Year(), t.Month(), t.Day(), resetHour, 0, 0, 0, t.Location())
+	if t.Before(start) {
+		return start.AddDate(0, 0, -1)
+	}
+
+	return start
 }

@@ -42,7 +42,7 @@ const COPY = {
     title: "People in the room",
     ranges: { 24: "Last 24 hours", 168: "Last 7 days" },
     note:
-      "Counted by the sensors on the two doors: +1 for each person who walks in, −1 for each who walks out. The count goes back to 0 at midnight.",
+      "Counted by the sensors on the two doors: +1 for each person who walks in, −1 for each who walks out. The count goes back to 0 at 06:00 every day.",
     guestNote: "How busy the room is, today and this week.",
     now: "Now",
     peak: "Busiest moment",
@@ -58,7 +58,7 @@ const COPY = {
     title: "จำนวนคนในห้อง",
     ranges: { 24: "24 ชั่วโมงล่าสุด", 168: "7 วันล่าสุด" },
     note:
-      "นับจากเซนเซอร์ที่ประตูทั้งสองบาน: +1 เมื่อมีคนเดินเข้า และ −1 เมื่อมีคนเดินออก ตัวเลขจะกลับเป็น 0 ทุกเที่ยงคืน",
+      "นับจากเซนเซอร์ที่ประตูทั้งสองบาน: +1 เมื่อมีคนเดินเข้า และ −1 เมื่อมีคนเดินออก ตัวเลขจะกลับเป็น 0 ทุกวันเวลา 06:00 น.",
     guestNote: "ห้องคนมากหรือน้อยแค่ไหน วันนี้และสัปดาห์นี้",
     now: "ขณะนี้",
     peak: "ช่วงที่คนมากที่สุด",

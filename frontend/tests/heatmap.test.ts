@@ -81,9 +81,9 @@ test("brighter always looks lighter, from warm grey to yellow", () => {
   assert.ok(r > 200 && g > 200 && b < 130, "the top is yellow");
 });
 
-test("the temperature scale is fixed, with yellow at 26 °C", () => {
-  assert.deepEqual([TEMPERATURE_SCALE.min, TEMPERATURE_SCALE.max], [20, 32]);
-  assert.deepEqual(colorFor(TEMPERATURE_SCALE, 26), TEMPERATURE_SCALE.stops[2][1]);
+test("the temperature scale is fixed, with yellow at 25 °C", () => {
+  assert.deepEqual([TEMPERATURE_SCALE.min, TEMPERATURE_SCALE.max], [19, 31]);
+  assert.deepEqual(colorFor(TEMPERATURE_SCALE, 25), TEMPERATURE_SCALE.stops[2][1]);
 });
 
 test("the legend gradient lists every stop", () => {
