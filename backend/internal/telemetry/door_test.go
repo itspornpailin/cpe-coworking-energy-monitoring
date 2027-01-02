@@ -26,7 +26,9 @@ func TestCrossedSince(t *testing.T) {
 		"board restarted":            {previous, doorCounts{"a", 0, 0, morning}, 0, 0},
 		"restarted, only in is less": {previous, doorCounts{"a", 2, 9, morning}, 0, 0},
 		"board replaced":             {previous, doorCounts{"b", 12, 9, morning}, 0, 0},
-		"previous message yesterday": {previous, doorCounts{"a", 12, 9, morning.Add(15 * time.Hour)}, 0, 0},
+		"after midnight, same count": {previous, doorCounts{"a", 12, 9, morning.Add(15 * time.Hour)}, 2, 1},
+		"just before the reset":      {previous, doorCounts{"a", 12, 9, morning.Add(21*time.Hour - time.Second)}, 2, 1},
+		"at the reset":               {previous, doorCounts{"a", 12, 9, morning.Add(21 * time.Hour)}, 0, 0},
 		"largest believable rise":    {previous, doorCounts{"a", 60, 58, morning}, 50, 50},
 		"unbelievable rise":          {previous, doorCounts{"a", 61, 8, morning}, 0, 0},
 	} {

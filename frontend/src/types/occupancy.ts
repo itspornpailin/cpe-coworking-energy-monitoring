@@ -6,7 +6,7 @@ export interface DoorNode {
   y: number | null;
 }
 
-// GET /occupancy: people in the room now, kept from the door counters. Resets at midnight.
+// GET /occupancy: people in the room now, kept from the door counters. Resets at 06:00.
 export interface Occupancy {
   count: number;
   updatedAt: string;

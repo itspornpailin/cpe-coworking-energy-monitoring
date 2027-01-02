@@ -83,7 +83,7 @@ type occupancyHistoryResponse struct {
 }
 
 // History returns the count after every change in the last ?hours= (default 24), as a
-// step line: one point at the start, one per crossing or midnight reset, one at now.
+// step line: one point at the start, one per crossing or daily reset, one at now.
 func (h *OccupancyHandler) History(w http.ResponseWriter, r *http.Request) {
 	hours, ok := parseHours(r.URL.Query().Get("hours"))
 	if !ok {
